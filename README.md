@@ -4,6 +4,18 @@ A read-only KiCad viewer that runs in your browser. Open a project to explore it
 
 [![Open the live viewer](docs/live-viewer.svg)](https://sainsburywellcomecentre.github.io/KiViewer/)
 
+[![Selecting a chip in the schematic, finding it on the PCB and in 3D, then turning the board](docs/tour.gif)](https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/KiCad/kicad-source-mirror/blob/master/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pro)
+
+**[Open this board in KiViewer](https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/KiCad/kicad-source-mirror/blob/master/demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pro)**, then go to **3D View** and choose **Download KiCad's models** to see every part.
+
+| Schematic                                                               | PCB                                                   |
+| ----------------------------------------------------------------------- | ----------------------------------------------------- |
+| ![A schematic symbol selected, with its properties](docs/schematic.png) | ![Copper, pads and silkscreen of a PCB](docs/pcb.png) |
+| **3D view**                                                             | **Bill of materials**                                 |
+| ![A board with its real 3D parts](docs/3d.png)                          | ![Parts grouped by value and footprint](docs/bom.png) |
+
+<sub>Board shown: [RoyalBlue54L Feather](https://www.crowdsupply.com/lords-boards/royalblue54l-feather) by Lord's Boards, from [KiCad's demo projects](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/royalblue54L_feather), under CERN-OHL-P v2.</sub>
+
 ## Get started
 
 1. Open the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) in a modern browser. The 3D view needs WebGL 2.
