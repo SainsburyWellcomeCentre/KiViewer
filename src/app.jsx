@@ -35,6 +35,7 @@ import {
 import "@fontsource-variable/inter";
 import "./style.css";
 import { selectedFiles, droppedFiles } from "./project-files.js";
+import { linkedUrls, linkedFiles } from "./linked-files.js";
 import ImportWorker from "./import-worker.js?worker&inline";
 import logo from "./mark.svg?inline";
 import { sample, diagram } from "./demo";
@@ -45,6 +46,7 @@ document.querySelector('link[rel="icon"]').href = logo;
 const Three = lazy(() => import("./Three"));
 const demo = sample(),
   examples = [demo, diagram(demo)];
+const links = linkedUrls(window.location.search);
 const tabs = [
   ["Schematic", Workflow],
   ["PCB", CircuitBoard],
@@ -72,6 +74,7 @@ function App() {
     [tab, setTab] = useState("Layers"),
     [menu, open] = useState(""),
     [busy, setBusy] = useState(false),
+    [linking, setLinking] = useState(links.length > 0),
     [error, alert] = useState("");
   const [hidden, setHidden] = useState(defaultSet(demo)),
     [grid, setGrid] = useState(true),
@@ -260,6 +263,7 @@ function App() {
     loader.current?.terminate();
     loader.current = null;
     setBusy(false);
+    setLinking(false);
     setProjects([]);
   }
   function closeMenu() {
@@ -267,11 +271,12 @@ function App() {
     open("");
     alert("");
   }
-  async function load(selection) {
+  async function load(selection, linked = false) {
     cancelImport();
     open("");
     alert("");
     setBusy(true);
+    setLinking(linked);
     const worker = new ImportWorker();
     loader.current = worker;
     const end = (err) => {
@@ -334,6 +339,9 @@ function App() {
     else setFull(true);
   }
   useEffect(() => {
+    if (links.length) load(linkedFiles(links, document.baseURI), true);
+  }, []);
+  useEffect(() => {
     function key(e) {
       if (e.target.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey)
         return;
@@ -371,7 +379,12 @@ function App() {
   });
   return (
     <div
-      className={"app " + (full ? "full " : "") + (sidebar ? "panel" : "")}
+      className={
+        "app " +
+        (full ? "full " : "") +
+        (linking ? "pending " : "") +
+        (sidebar ? "panel" : "")
+      }
       onDragOver={(e) => {
         e.preventDefault();
         if (e.dataTransfer.types.includes("Files") && menu !== "drop") {
@@ -506,6 +519,11 @@ function App() {
         />
       </header>
       <main>
+        {linking && (
+          <div className="linking" role="status">
+            Loading design…
+          </div>
+        )}
         {bom ? (
           <Bom
             {...{ selection, select, go, can }}

@@ -25,9 +25,32 @@ Edit the source in `src/`. The `src/index.html` template runs through Vite with 
 
 To exercise a local KiCad project in Chrome, run `npm run test:project -- "path/to/project-folder"` after building. The test checks wire selection on each sheet and follows matching nets to the PCB and back. Set `KICAD_TEST_PROJECT` or save the folder path in the ignored `.sites-runtime/test-project.txt` to use it by default.
 
+## Open a design from a URL
+
+Add `?url=` and a link to your design to the viewer address:
+
+```text
+https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/you/your-board/blob/main/hardware/board.kicad_pro
+```
+
+| Link to | What opens |
+| --- | --- |
+| `.kicad_pro` | The board and root schematic with the same name in the same folder, plus all nested sheets |
+| `.kicad_sch` | That schematic and its nested sheets |
+| `.kicad_pcb` | That board only |
+| `.zip` | The zipped project |
+
+- Repeat the parameter to open several files together: `?url=<board link>&url=<schematic link>`.
+- GitHub file page links work for public repositories. Links to a repository, folder or release download do not.
+- Encode the link with `encodeURIComponent` if it contains `&`, `#`, `+` or `%`.
+- A relative link such as `?url=designs/board.zip` is resolved against the viewer's address.
+- On any other site, the host must allow cross-origin downloads by sending an [`Access-Control-Allow-Origin`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin) header. Files on the same site as the viewer need no extra setup.
+
+The browser downloads the design directly from its host. The size limits in [Inspect a project](#inspect-a-project) apply.
+
 ## Embed KiViewer on your website
 
-KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
+KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. To start with your own design, add its link to the iframe address as described in [Open a design from a URL](#open-a-design-from-a-url).
 
 1. Use the standalone `index.html` at the repository root or run `npm run build` after editing the source.
 2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
@@ -57,7 +80,7 @@ KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and c
 
 A `.kicad_pro` file stores settings. The browser needs the containing folder or ZIP to read the design files alongside it. Folders without a project file also work. If your browser lacks a folder picker, use a ZIP.
 
-KiViewer supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project.
+KiViewer supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project, or downloads it again if it was opened from a URL.
 
 - In Select mode, click a sheet block to highlight it and its row in the Sheets tab. Click empty space or press `Esc` to clear the highlight. Double-click the block to enter the subsheet. **Parent sheet** restores the previous view. On sheets containing only sheet blocks, the **Sheets** tab also lists their names.
 - Blue X marks identify intentionally unconnected pins. Toggle **No-connect flags** in Layers to hide them. A diagonal bus entry selects its individual wire.
