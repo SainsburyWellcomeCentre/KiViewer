@@ -6,9 +6,9 @@ A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js
 
 ## Open the viewer
 
-Double-click **index.html** in the top-level folder. It contains the complete viewer and works offline in a modern browser. You can copy just that file to another computer. Choose **Open project** to load a KiCad folder, ZIP, board or schematic. The 3D view needs WebGL 2.
+Open the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) in a modern browser. Choose **Open project** to load a KiCad folder, ZIP, board or schematic. The 3D view needs WebGL 2.
 
-If you are browsing this repository on GitHub, open [index.html](./index.html), download the raw file and open the saved copy in your browser.
+To use it offline, open [index.html on the `gh-pages` branch](https://github.com/SainsburyWellcomeCentre/KiViewer/blob/gh-pages/index.html), download the raw file and double-click the saved copy. That one file contains the complete viewer, so you can copy it to another computer.
 
 ## Develop and rebuild
 
@@ -21,7 +21,7 @@ npm test
 npm run build
 ```
 
-Edit the source in `src/`. The `src/index.html` template runs through Vite with `npm run dev`. Run `npm run build` to refresh the standalone copies at `index.html` and `dist/index.html`. With Chrome installed, `npm run test:offline` rebuilds and tests both files with networking disabled.
+Edit the source in `src/`. The `src/index.html` template runs through Vite with `npm run dev`. Run `npm run build` to create the standalone viewer at `dist/index.html`. With Chrome installed, `npm run test:offline` rebuilds and tests that file with networking disabled.
 
 Every push to `main` runs the unit tests, builds the viewer and publishes it to the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand.
 
@@ -54,7 +54,7 @@ The browser downloads the design directly from its host. The size limits in [Ins
 
 KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. To start with your own design, add its link to the iframe address as described in [Open a design from a URL](#open-a-design-from-a-url).
 
-1. Use the standalone `index.html` at the repository root or run `npm run build` after editing the source.
+1. Download the standalone `index.html` as described in [Open the viewer](#open-the-viewer), or run `npm run build` and use `dist/index.html`.
 2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
 3. Paste this HTML into your page and replace `https://viewer.example.com/` with your viewer URL.
 

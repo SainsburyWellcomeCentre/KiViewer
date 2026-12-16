@@ -35,7 +35,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(5500);
-  await page.goto(pathToFileURL("index.html").href);
+  await page.goto(pathToFileURL("dist/index.html").href);
   await page.locator("input[webkitdirectory]").setInputFiles(resolve(project));
   await page
     .locator(".project small")

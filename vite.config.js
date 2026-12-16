@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
-import { copyFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
-// The repository entry point is a portable build. Keep the editable page in src/.
+// The build is one portable page in dist/. Keep the editable page in src/.
 export default defineConfig({
   root: "src",
   // Pre-bundle the import worker dependency to avoid reloading on first file open.
@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [
     viteSingleFile(),
     {
-      name: "KiViewer-portable-copy",
+      name: "kiviewer-licenses",
       apply: "build",
       enforce: "post",
       generateBundle(_, bundle) {
@@ -42,9 +42,6 @@ export default defineConfig({
             notices.join("\n") +
             "\n-->\n</body>",
         );
-      },
-      writeBundle({ dir }) {
-        copyFileSync(dir + "/index.html", "index.html");
       },
     },
   ],

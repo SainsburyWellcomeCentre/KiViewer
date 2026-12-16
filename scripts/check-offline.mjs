@@ -1,6 +1,5 @@
 import { chromium } from "playwright-core";
 import { pathToFileURL } from "node:url";
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { strToU8, zipSync } from "fflate";
 const browser = await chromium.launch({
@@ -16,12 +15,10 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error") console.error(m.text().slice(0, 220));
   });
-  for (const file of ["dist/index.html", "index.html"]) {
-    await page.goto(pathToFileURL(file).href);
-    await page.locator('canvas[aria-label="PCB canvas"]').waitFor();
-    assert.ok(await page.locator("img").evaluate((el) => el.naturalWidth > 0));
-    console.log(file, "opened offline");
-  }
+  await page.goto(pathToFileURL("dist/index.html").href);
+  await page.locator('canvas[aria-label="PCB canvas"]').waitFor();
+  assert.ok(await page.locator("img").evaluate((el) => el.naturalWidth > 0));
+  console.log("dist/index.html opened offline");
   await page.getByRole("button", { name: "3D View" }).click();
   await page.locator('canvas[aria-label="3D board"]').waitFor();
   await page.waitForTimeout(450);
@@ -61,7 +58,6 @@ try {
     .waitFor();
   await page.getByText("Choose project folder").waitFor();
   assert.deepEqual(failures, []);
-  assert.ok(readFileSync("index.html").equals(readFileSync("dist/index.html")));
 } finally {
   await browser.close();
 }
