@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Microchip,
   Waypoints,
+  Workflow,
   Focus,
   Download,
 } from "lucide-react";
@@ -232,6 +233,7 @@ function LayerPanel({ doc, hidden, setHidden }) {
 }
 export function Sidebar({
   doc,
+  onEnterSheet,
   hidden,
   setHidden,
   choose,
@@ -242,10 +244,16 @@ export function Sidebar({
 }) {
   let [q, change] = useState("");
   useEffect(() => change(""), [tab, doc]);
+  const sheetsOnly =
+    doc.schematic && !doc.parts.length && doc.blocks?.length > 0;
+  const isSheets = tab === "Components" && sheetsOnly;
+  const heading = isSheets ? "Sheets" : tab;
   let parts = tab === "Components",
-    list = parts
-      ? partsFor(doc.parts, q)
-      : doc.nets.filter((n) => matches(n, q));
+    list = isSheets
+      ? doc.blocks.filter((b) => matches(b.title, q) || matches(b.file, q))
+      : parts
+        ? partsFor(doc.parts, q)
+        : doc.nets.filter((n) => matches(n, q));
   return (
     <aside>
       <div className="tabs">
@@ -255,7 +263,7 @@ export function Sidebar({
             className={tab === t ? "tab active" : "tab"}
             onClick={() => setTab(t)}
           >
-            {t}
+            {sheetsOnly && t === "Components" ? "Sheets" : t}
           </button>
         ))}
         <Icon
@@ -273,20 +281,32 @@ export function Sidebar({
             <Filter
               value={q}
               onChange={change}
-              hint={"Filter " + tab.toLowerCase()}
+              hint={"Filter " + heading.toLowerCase()}
             />
             <h4>
-              {list.length} {tab}
+              {list.length} {heading}
             </h4>
-            {list.map((p, i) => (
-              <Result
-                part={parts ? p : null}
-                net={parts ? null : p}
-                key={i}
-                selected={selection?.key}
-                choose={choose}
-              />
-            ))}
+            {list.map((p, i) =>
+              isSheets ? (
+                <button
+                  key={i}
+                  className="result"
+                  onClick={() => onEnterSheet(p)}
+                  title={p.file}
+                >
+                  <Workflow />
+                  <strong>{p.title}</strong>
+                </button>
+              ) : (
+                <Result
+                  part={parts ? p : null}
+                  net={parts ? null : p}
+                  key={i}
+                  selected={selection?.key}
+                  choose={choose}
+                />
+              ),
+            )}
           </div>
         )}
       </div>

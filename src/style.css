@@ -1181,3 +1181,17 @@ button.hint {
     max-width: 93vw;
   }
 }
+
+.parent-sheet {
+  font-size: 0.845rem;
+  padding: 0 12px;
+}
+@media (max-width: 575px) {
+  .parent-sheet {
+    width: 36px;
+    padding: 0;
+  }
+  .parent-sheet span {
+    display: none;
+  }
+}

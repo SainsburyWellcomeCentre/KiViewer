@@ -19,7 +19,10 @@ const { docs } = openProject(projectEntries(entries));
 const board = docs.find((d) => !d.schematic);
 const sheets = docs.filter((d) => d.schematic);
 assert.ok(sheets.length);
-let segments = 0,
+let sheetVisits = 0,
+  flags = 0,
+  busEntries = 0,
+  segments = 0,
   mapped = 0,
   clicks = 0,
   probes = 0;
@@ -39,7 +42,17 @@ try {
     .waitFor({ state: "detached", timeout: 20000 });
   for (const sheet of sheets) {
     const wires = sheet.items.filter((i) => i.layer === "Wires" && !i.fill);
-    if (!wires.length) continue;
+    const marks = sheet.items.filter((i) => i.noConnect);
+    const source = entries.find(
+      (e) => e.name.replaceAll("\\", "/") === sheet.path,
+    );
+    const raw = source.bytes.toString();
+    assert.equal(marks.length, (raw.match(/\(no_connect\s/g) || []).length);
+    assert.equal(
+      wires.filter((i) => i.busEntry).length,
+      (raw.match(/\(bus_entry\s/g) || []).length,
+    );
+    flags += marks.length;
     const hidden = defaultSet(sheet);
     const samples = [];
     for (const wire of wires) {
@@ -71,10 +84,59 @@ try {
     const { x, y, width, height } = await canvas.boundingBox();
     const b = sheet.box;
     const scale = Math.min((width * 0.83) / b.w, (height - 176) / b.h);
+    const screen = ([u, v]) => [
+      x + width / 2 + (u - b.x) * scale,
+      y + height / 2 - 2 + (v - b.y) * scale,
+    ];
+    for (const block of sheet.blocks) {
+      const target = sheets.find((d) => d.path === block.target);
+      if (!target) continue;
+      await page.mouse.dblclick(
+        ...screen([block.x + block.w / 2, block.y + block.h / 2]),
+      );
+      const parent = page.getByRole("button", {
+        name: "Parent sheet",
+        exact: true,
+      });
+      await parent.waitFor();
+      assert.equal(
+        await page.locator("button.project").innerText(),
+        target.name.replace(/\.kicad_sch$/i, ""),
+      );
+      await parent.click();
+      assert.equal(
+        await page.locator("button.project").innerText(),
+        sheet.name.replace(/\.kicad_sch$/i, ""),
+      );
+      sheetVisits++;
+    }
+    if (marks.length) {
+      const painted = await canvas.evaluate(
+        (c, positions) => {
+          const ctx = c.getContext("2d");
+          const rect = c.getBoundingClientRect();
+          return positions.every(([x, y]) => {
+            const data = ctx.getImageData(
+              Math.round(x - rect.left) - 1,
+              Math.round(y - rect.top) - 1,
+              3,
+              3,
+            ).data;
+            for (let j = 0; j < data.length; j += 4)
+              if (data[j + 2] > 210 && data[j + 1] > 135 && data[j] < 165)
+                return true;
+            return false;
+          });
+        },
+        marks.map((m) => screen([m.x, m.y])),
+      );
+      assert.ok(painted, "No-connect marker missing on " + sheet.name);
+    }
     // Test one example per net with actual pointer events, including unnamed wires.
     const checked = new Set();
     for (const { q, wire, linked } of samples) {
-      if (checked.has(wire.net)) continue;
+      if (checked.has(wire.net) && !wire.busEntry) continue;
+      if (wire.busEntry) busEntries++;
       const px = x + width / 2 + (q[0] - b.x) * scale,
         py = y + height / 2 - 2 + (q[1] - b.y) * scale;
       await page.mouse.move(px, py);
@@ -117,7 +179,15 @@ try {
   }
   assert.ok(clicks > 0);
   assert.deepEqual(errors, []);
-  console.log({ segments, mapped, clicks, probes });
+  console.log({
+    segments,
+    mapped,
+    clicks,
+    probes,
+    sheetVisits,
+    flags,
+    busEntries,
+  });
 } finally {
   await browser.close();
 }

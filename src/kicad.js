@@ -276,11 +276,7 @@ function pcb(root, name) {
 function schematic(root, name) {
   const doc = sheet(name, true),
     items = doc.items;
-  doc.children = all(root, "sheet")
-    .map(
-      (n) => all(n, "property").find((p) => /^sheet\s*file$/i.test(p[1]))?.[2],
-    )
-    .filter(Boolean);
+  doc.blocks = [];
   const lib = new Map(
     all(get(root, "lib_symbols"), "symbol").map((s) => [s[1], s]),
   );
@@ -318,6 +314,18 @@ function schematic(root, name) {
           name: net,
           rank: k === "global_label" ? 4 : k === "hierarchical_label" ? 3 : 2,
         });
+    } else if (k === "no_connect") {
+      items.push({
+        layer: "No-connect flags",
+        noConnect: true,
+        x: at[0],
+        y: at[1],
+      });
+    } else if (k === "bus_entry") {
+      const [dx, dy] = xy(n, "size");
+      const end = [at[0] + dx, at[1] + dy];
+      const width = Number(val(get(n, "stroke"), "width")) || 0.22;
+      items.push(path([at, end], "Wires", width, { busEntry: true }));
     } else if (k === "junction") {
       const dot = path(arc(at, 0.43), "Wires", 0.1, { fill: true });
       items.push(dot);
@@ -325,6 +333,15 @@ function schematic(root, name) {
     } else if (k === "sheet") {
       const [x, y] = at,
         [w, h] = xy(n, "size");
+      const file = all(n, "property").find((p) =>
+        /^sheet\s*file$/i.test(p[1]),
+      )?.[2];
+      if (file) {
+        const title = all(n, "property").find((p) =>
+          /^sheet\s*name$/i.test(p[1]),
+        )?.[2];
+        doc.blocks.push({ x, y, w, h, file, title: title || stem(leaf(file)) });
+      }
       items.push(rect(x + w / 2, y + h / 2, w, h, "Sheets", 0.35));
       for (const p of all(n, "property")) {
         const t = label(p, (q) => q, p[2], { layer: "Sheets" });
@@ -591,7 +608,8 @@ export function openProject({ entries, projects }, project = projects[0]) {
         if (part.value) part.value = expand(part.value);
     }
     docs.push(doc);
-    for (const file of doc.children || []) {
+    for (const block of doc.blocks || []) {
+      const file = block.file;
       let child = expand(file).replaceAll("\\", "/");
       const prefix = "${KIPRJMOD}/";
       const fromRoot = child.startsWith(prefix);
@@ -599,8 +617,10 @@ export function openProject({ entries, projects }, project = projects[0]) {
       const target =
         (!fromRoot && lookup(normalize(directory(path) + child))) ||
         lookup(normalize(projectDir + child));
-      if (target && /\.kicad_sch$/i.test(target)) visit(target, depth + 1);
-      else warnings.push("Missing sheet " + file + " in " + doc.name);
+      if (target && /\.kicad_sch$/i.test(target)) {
+        block.target = target;
+        visit(target, depth + 1);
+      } else warnings.push("Missing sheet " + file + " in " + doc.name);
     }
   }
   // Prefer the project board and root sheet, independent of ZIP/directory order.
@@ -626,14 +646,14 @@ export function openProject({ entries, projects }, project = projects[0]) {
     throw Error(warnings[0] || "No readable board or schematic found.");
   const boards = docs.filter((d) => !d.schematic);
   const sheets = docs.filter((d) => d.schematic);
-  const childNames = new Set(
-    sheets.flatMap((d) => d.children.map((c) => leaf(c.replaceAll("\\", "/")))),
+  const childPaths = new Set(
+    sheets.flatMap((d) => d.blocks.map((b) => b.target)),
   );
   const mainBoard = boards.find((b) => b.path === boardPath) || boards[0];
   const mainSheet =
     sheets.find((s) => s.path === sheetPath) ||
     sheets.find((s) => mainBoard && stem(s.path) === stem(mainBoard.path)) ||
-    sheets.find((s) => !childNames.has(s.name)) ||
+    sheets.find((s) => !childPaths.has(s.path)) ||
     sheets[0];
   for (const b of boards) {
     b.pair =

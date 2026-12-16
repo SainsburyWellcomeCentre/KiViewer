@@ -11,9 +11,20 @@ export function connectSchematic(doc, wires, anchors) {
     const ends = line.layer === "Buses" ? busEnds : wireEnds;
     for (const p of line.points) ends.add(key(p));
   }
+  // A bus entry is drawn between two endpoints but only belongs to the
+  // individual signal. KiCad can store either end as its starting position.
+  for (const item of doc.items) {
+    if (!item.busEntry) continue;
+    const [a, b] = item.points;
+    const wireEnd = item.points.find(
+      (p) => wireEnds.has(key(p)) && !busEnds.has(key(p)),
+    );
+    const at = wireEnd || (busEnds.has(key(a)) ? b : a);
+    anchors.push({ at, item, signal: true });
+  }
   for (const a of anchors) {
     const point = key(a.at);
-    a.bus = !a.pin && busEnds.has(point) && !wireEnds.has(point);
+    a.bus = !a.signal && !a.pin && busEnds.has(point) && !wireEnds.has(point);
     if (a.junction && a.bus) a.item.layer = "Buses";
   }
   for (const bus of [false, true]) {

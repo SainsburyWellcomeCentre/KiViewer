@@ -6,6 +6,7 @@ import {
   TableProperties,
   Workflow,
   FolderOpen,
+  FolderUp,
   FileArchive,
   Files,
   CircleHelp,
@@ -85,6 +86,18 @@ function App() {
   const [projects, setProjects] = useState([]),
     [warnings, setWarnings] = useState([]),
     [projectName, setProjectName] = useState("");
+  const [trail, setTrail] = useState([]);
+  const previous = trail.at(-1);
+  const parent = docParent();
+  function docParent() {
+    if (view !== "Schematic" || !sch?.path) return null;
+    return (
+      previous?.doc ||
+      docs.find(
+        (d) => d !== sch && d.blocks?.some((b) => b.target === sch.path),
+      )
+    );
+  }
   const folder = useRef(),
     zipPicker = useRef();
   const coords = useRef(),
@@ -151,6 +164,7 @@ function App() {
       );
       if (match) {
         dest = match;
+        if (match !== sch) setTrail([]);
         setSch(match);
       }
     }
@@ -166,7 +180,32 @@ function App() {
     }
     changeView(v, dest, s);
   }
-  function switchDoc(d, all = docs) {
+  function enterSheet(block) {
+    const child =
+      block.target && docs.find((d) => d.schematic && d.path === block.target);
+    if (!child) {
+      alert(
+        "Cannot open " +
+          block.file +
+          ". Choose a project folder or ZIP containing this sheet.",
+      );
+      open("import");
+      return;
+    }
+    if (child === doc) return;
+    switchDoc(child, docs, [...trail, { doc, pose, hidden, tab }]);
+  }
+  function parentSheet() {
+    if (!parent) return;
+    switchDoc(parent, docs, trail.slice(0, -1));
+    if (previous) {
+      setPose(previous.pose);
+      setHidden(previous.hidden);
+      setTab(previous.tab);
+    }
+  }
+  function switchDoc(d, all = docs, history = []) {
+    setTrail(history);
     if (all === examples) {
       setProjectName("");
       setWarnings([]);
@@ -470,6 +509,7 @@ function App() {
           <>
             {sidebar && (
               <Sidebar
+                onEnterSheet={enterSheet}
                 {...{ doc, choose, selection, hidden, setHidden, tab, setTab }}
                 close={() => setSide(false)}
               />
@@ -513,6 +553,7 @@ function App() {
                     coords,
                     focus,
                   }}
+                  onEnterSheet={enterSheet}
                   onSelect={select}
                 />
               )}
@@ -527,6 +568,17 @@ function App() {
                   <Finder key={view} {...{ doc, choose, inputRef }} />
                 </div>
                 <div className="row">
+                  {parent && (
+                    <button
+                      className="boxed parent-sheet"
+                      aria-label="Parent sheet"
+                      title={"Return to " + parent.name}
+                      onClick={parentSheet}
+                    >
+                      <FolderUp />
+                      <span>Parent sheet</span>
+                    </button>
+                  )}
                   {!doc.schematic && (
                     <button
                       className="boxed side"
@@ -758,9 +810,10 @@ function App() {
           {menu === "help" && (
             <>
               <p>
-                Scroll to zoom and drag to pan. Click a component, wire or track
-                to inspect it across views. Shift-click a layer to isolate it.
-                Drag in 3D to orbit the board.
+                Double-click a sheet block to open it. Use Parent sheet to
+                return. Scroll to zoom and drag to pan. Click a component, wire
+                or track to inspect it across views. Shift-click a layer to
+                isolate it. Drag in 3D to orbit the board.
               </p>
               <p>
                 3D bodies are estimates from footprints. The demo illustrates

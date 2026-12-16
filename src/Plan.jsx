@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { paint, pick } from "./draw";
+import { paint, pick, sheetAt } from "./draw";
 import { dist } from "./model";
 export const initial = { zoom: 1, dx: 0, dy: 0 };
 export const units = (n, u) =>
@@ -10,6 +10,7 @@ export function Plan({
   setPose,
   selection,
   onSelect,
+  onEnterSheet,
   hidden,
   grid,
   flip,
@@ -107,6 +108,7 @@ export function Plan({
   ]);
   useLayoutEffect(() => {
     canvas.current.style.cursor = "";
+    canvas.current.removeAttribute("title");
   }, [tool, doc, hidden]);
   function magnify(k, [x, y], dx = 0, dy = 0) {
     let zoom = Math.max(0.08, Math.min(100, pose.zoom * k)),
@@ -155,7 +157,11 @@ export function Plan({
     if (!a) {
       if (doc.schematic && tool === "select") {
         const item = pick(doc, pt, hidden, 5 / scale);
-        canvas.current.style.cursor = item ? "pointer" : "";
+        const block = sheetAt(doc, pt, hidden);
+        canvas.current.style.cursor = item || block ? "pointer" : "";
+        canvas.current.title = block
+          ? "Double-click to open " + block.file
+          : "";
       }
       return;
     }
@@ -200,6 +206,11 @@ export function Plan({
             ? [Infinity, Infinity]
             : position(e);
           drag.current.set(e.pointerId, position(e));
+        }}
+        onDoubleClick={(e) => {
+          if (!doc.schematic || tool !== "select" || e.button !== 0) return;
+          const block = sheetAt(doc, world(position(e)), hidden);
+          if (block) onEnterSheet(block);
         }}
         onPointerMove={move}
         onPointerUp={up}

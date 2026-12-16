@@ -21,6 +21,7 @@ export const palette = {
   Labels: "#e5e9ec",
   Symbols: "#eab968",
   Buses: "#669aff",
+  "No-connect flags": "#75baff",
 };
 export const color = (l) => palette[l] || "#90a5b4";
 export const defaultHidden = (l) =>
@@ -40,19 +41,21 @@ function prepare(doc) {
   let b = doc.box;
   if (!edges.length) base.rect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
   let order = (i) =>
-    i.zone
-      ? 0
-      : i.track
-        ? i.layer === "F.Cu"
-          ? 2
-          : 1
-        : i.layer === "Packages"
-          ? 3
-          : i.layer === "Pads" || i.layer === "Vias"
-            ? 4
-            : i.str
-              ? 6
-              : 5;
+    i.noConnect
+      ? 7
+      : i.zone
+        ? 0
+        : i.track
+          ? i.layer === "F.Cu"
+            ? 2
+            : 1
+          : i.layer === "Packages"
+            ? 3
+            : i.layer === "Pads" || i.layer === "Vias"
+              ? 4
+              : i.str
+                ? 6
+                : 5;
   let objects = doc.items
     .slice()
     .sort((a, b) => order(a) - order(b))
@@ -75,6 +78,9 @@ export function paint(
     ctx.fillStyle = physical ? "#075644" : "#074438";
     ctx.fill(base, "evenodd");
   }
+  const matrix = ctx.getTransform();
+  const pixel =
+    (globalThis.devicePixelRatio || 1) / Math.hypot(matrix.a, matrix.b);
   let sel = selection?.key,
     field = selection?.type;
   for (let pass = 0; pass < (sel ? 2 : 1); pass++) {
@@ -108,7 +114,18 @@ export function paint(
               : 0.68;
       ctx.globalAlpha = opacity;
       if (i.layer === "Packages" && !match) ink = "#0a302d";
-      if (p) {
+      if (i.noConnect) {
+        // Keep the X legible when the whole sheet fits the viewport.
+        const r = Math.max(0.635, 2.4 * pixel);
+        ctx.beginPath();
+        ctx.moveTo(i.x - r, i.y - r);
+        ctx.lineTo(i.x + r, i.y + r);
+        ctx.moveTo(i.x - r, i.y + r);
+        ctx.lineTo(i.x + r, i.y - r);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(0.2, 1.25 * pixel);
+        ctx.stroke();
+      } else if (p) {
         ctx.strokeStyle = ctx.fillStyle = ink;
         ctx.lineWidth = (i.width || 0.13) * (match ? 1.45 : 1);
         if (
@@ -117,12 +134,9 @@ export function paint(
           field === "net" &&
           (i.layer === "Wires" || i.layer === "Buses")
         ) {
-          const { a, b } = ctx.getTransform();
-          ctx.lineWidth = Math.max(
-            ctx.lineWidth,
-            (2.5 * (globalThis.devicePixelRatio || 1)) / Math.hypot(a, b),
-          );
+          ctx.lineWidth = Math.max(ctx.lineWidth, 2.5 * pixel);
         }
+        if (i.busEntry) ctx.lineWidth = Math.max(ctx.lineWidth, 1.25 * pixel);
         if (i.fill) ctx.fill(p);
         if (!i.zone || !i.fill) ctx.stroke(p);
       } else if (i.str) {
@@ -181,6 +195,12 @@ export function paint(
       ctx.lineWidth = 0.2;
       ctx.strokeRect(x - w / 2 - 0.62, y - h / 2 - 0.62, w + 1.24, h + 1.24);
     }
+}
+export function sheetAt(doc, [x, y], hidden) {
+  if (!doc.schematic || hidden.has("Sheets")) return;
+  return doc.blocks?.find(
+    (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
+  );
 }
 export function pick(doc, q, hidden, tol) {
   let hit,
