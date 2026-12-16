@@ -2,7 +2,13 @@
 
 A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js.
 
-## Run locally
+## Open the viewer
+
+Double-click **index.html** in the top-level folder. It contains the complete viewer and works offline in a modern browser. You can copy just that file to another computer. Choose **Open files** to load your own board, schematic or ZIP. The 3D view needs WebGL 2.
+
+If you are browsing this repository on GitHub, open [index.html](./index.html), download the raw file and open the saved copy in your browser.
+
+## Develop and rebuild
 
 Use Node 22 LTS and npm.
 
@@ -13,14 +19,14 @@ npm test
 npm run build
 ```
 
-Serve the generated `dist/` directory from the root of a static HTTP host. The application needs no server-side file processing. The 3D view uses WebGL 2.
+Edit the source in `src/`. The `src/index.html` template runs through Vite with `npm run dev`. Run `npm run build` to refresh the standalone copies at `index.html` and `dist/index.html`. With Chrome installed, `npm run test:offline` rebuilds and tests both files with networking disabled.
 
 ## Embed Traceview on your website
 
 Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open files** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
 
-1. Run `npm ci` and `npm run build` in the Traceview directory.
-2. Publish the **contents** of `dist/` at the root of a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
+1. Use the standalone `index.html` at the repository root or run `npm run build` after editing the source.
+2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
 3. Paste this HTML into your page and replace `https://viewer.example.com/` with your viewer URL.
 
 ```html
@@ -33,7 +39,7 @@ Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and 
 ></iframe>
 ```
 
-**Hosting under a subdirectory.** To serve the viewer at `/traceview/` on the same website, build with `npm run build -- --base=/traceview/`, publish the contents of `dist/` under that path, and set `src="/traceview/"` in the iframe.
+**Hosting under a subdirectory.** Copy `index.html` to `/traceview/index.html` on your website and use `src="/traceview/index.html"` in the iframe.
 
 **Testing locally.** Run `npm run dev` and use the local URL printed by Vite as the iframe source on a local HTTP test page. Open the page and check that you can switch from PCB to Schematic and open a file.
 

@@ -31,10 +31,13 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import ImportWorker from "./import-worker.js?worker&inline";
+import logo from "./mark.svg?inline";
 import { sample, diagram } from "./demo";
 import { defaultSet } from "./draw";
 import { Icon, Sidebar, Inspector, Finder, Bom } from "./panels";
 import { Plan, initial, units } from "./Plan";
+document.querySelector('link[rel="icon"]').href = logo;
 const Three = lazy(() => import("./Three"));
 const demo = sample(),
   examples = [demo, diagram(demo)];
@@ -192,9 +195,7 @@ function App() {
     open("");
     alert("");
     setBusy(true);
-    let worker = new Worker(new URL("./import-worker.js", import.meta.url), {
-      type: "module",
-    });
+    const worker = new ImportWorker();
     loader.current = worker;
     const end = (err) => {
       if (loader.current !== worker) return;
@@ -291,7 +292,7 @@ function App() {
       <header>
         <div className="left">
           <div className="brand">
-            <img src={import.meta.env.BASE_URL + "mark.svg"} alt="" />
+            <img src={logo} alt="" />
             <span>Traceview</span>
           </div>
           <div className="divider" />
