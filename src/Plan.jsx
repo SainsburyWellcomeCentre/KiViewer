@@ -105,6 +105,9 @@ export function Plan({
     measure,
     measure.length === 1 ? hover : null,
   ]);
+  useLayoutEffect(() => {
+    canvas.current.style.cursor = "";
+  }, [tool, doc, hidden]);
   function magnify(k, [x, y], dx = 0, dy = 0) {
     let zoom = Math.max(0.08, Math.min(100, pose.zoom * k)),
       ratio = zoom / pose.zoom;
@@ -149,7 +152,14 @@ export function Plan({
     if (measure.length === 1) setHover(pt);
     let points = drag.current,
       a = points.get(e.pointerId);
-    if (!a) return;
+    if (!a) {
+      if (doc.schematic && tool === "select") {
+        const item = pick(doc, pt, hidden, 5 / scale);
+        canvas.current.style.cursor = item ? "pointer" : "";
+      }
+      return;
+    }
+    canvas.current.style.cursor = "";
     if (dist(q, target.current) > 3) target.current = [Infinity, Infinity];
     points.set(e.pointerId, q);
     if (points.size === 1)

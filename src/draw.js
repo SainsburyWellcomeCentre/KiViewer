@@ -111,6 +111,18 @@ export function paint(
       if (p) {
         ctx.strokeStyle = ctx.fillStyle = ink;
         ctx.lineWidth = (i.width || 0.13) * (match ? 1.45 : 1);
+        if (
+          match &&
+          doc.schematic &&
+          field === "net" &&
+          (i.layer === "Wires" || i.layer === "Buses")
+        ) {
+          const { a, b } = ctx.getTransform();
+          ctx.lineWidth = Math.max(
+            ctx.lineWidth,
+            (2.5 * (globalThis.devicePixelRatio || 1)) / Math.hypot(a, b),
+          );
+        }
         if (i.fill) ctx.fill(p);
         if (!i.zone || !i.fill) ctx.stroke(p);
       } else if (i.str) {
@@ -174,6 +186,8 @@ export function pick(doc, q, hidden, tol) {
   let hit,
     near = tol;
   const [x, y] = q;
+  let trace = null,
+    traceGap = tol;
   for (let i of doc.items) {
     if (hidden.has(i.layer) || hidden.has(i.side) || i.zone) continue;
     if (i.w) {
@@ -197,6 +211,14 @@ export function pick(doc, q, hidden, tol) {
           ),
         );
         let gap = dist([a[0] + t * dx, a[1] + t * dy], q) - (i.width || 0) / 2;
+        if (
+          doc.schematic &&
+          (i.layer === "Wires" || i.layer === "Buses") &&
+          gap < traceGap
+        ) {
+          traceGap = gap;
+          trace = { type: "net", key: i.net };
+        }
         if (gap < near) {
           near = gap;
           hit = { type: "net", key: i.net };
@@ -211,6 +233,9 @@ export function pick(doc, q, hidden, tol) {
     )
       hit = { type: i.net ? "net" : "ref", key: i.net || i.ref };
   }
+  // Wire ends often fall inside symbol bounds. Their visible strokes take
+  // precedence, but leave the symbol body clickable near a short wire.
+  if (trace && traceGap <= Math.min(tol, 0.45)) return trace;
   const part = doc.parts
     .filter(
       (p) =>
@@ -218,5 +243,7 @@ export function pick(doc, q, hidden, tol) {
         Math.abs(p.y - y) < p.h / 2 + 0.12,
     )
     .sort((a, b) => a.w * a.h - b.w * b.h)[0];
-  return part ? { type: "ref", key: part.ref } : hit || null;
+  if (part) return { type: "ref", key: part.ref };
+  if (trace && traceGap <= near) return trace;
+  return hit || null;
 }

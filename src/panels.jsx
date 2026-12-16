@@ -295,6 +295,8 @@ export function Sidebar({
 }
 export function Inspector({
   doc,
+  docs,
+  switchDoc,
   selection: s,
   select,
   locate,
@@ -305,7 +307,17 @@ export function Inspector({
 }) {
   let byRef = s.type === "ref",
     part = byRef ? doc.parts.find((p) => p.ref === s.key) : null;
-  let source = byRef ? board?.parts.find((p) => p.ref === s.key) || part : doc;
+  const source = byRef ? part : doc;
+  const linkedSheets = byRef
+    ? []
+    : docs.filter(
+        (d) =>
+          d.schematic &&
+          d !== doc &&
+          d.nets.includes(s.key) &&
+          (!board || !d.pair || d.pair === board.path),
+      );
+  const noBoardNet = !byRef && board && !board.nets.includes(s.key);
   let connections = byRef
     ? [...new Set(source?.pads.map((i) => i.net).filter(Boolean))]
     : [
@@ -329,6 +341,23 @@ export function Inspector({
           <p>
             {part.side} · {source.pads.length} pins
           </p>
+        </>
+      )}
+      {noBoardNet && <p>No matching PCB net</p>}
+      {linkedSheets.length > 0 && (
+        <>
+          <h4>Connected sheets</h4>
+          <div className="chips">
+            {linkedSheets.map((d) => (
+              <button
+                key={d.path || d.name}
+                title={d.displayPath || d.name}
+                onClick={() => switchDoc(d)}
+              >
+                {d.name.replace(/\.kicad_sch$/i, "")}
+              </button>
+            ))}
+          </div>
         </>
       )}
       {connections.length > 0 && (
@@ -363,7 +392,8 @@ export function Inspector({
         {["PCB", "Schematic", "3D", "BOM"].map(
           (v) =>
             v !== view &&
-            can(v) && (
+            can(v) &&
+            !noBoardNet && (
               <button key={v} onClick={() => go(v)}>
                 {v}
               </button>

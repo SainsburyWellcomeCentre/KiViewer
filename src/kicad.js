@@ -1,3 +1,4 @@
+import { connectSchematic } from "./connectivity.js";
 import {
   ignored,
   isProject,
@@ -264,6 +265,7 @@ function pcb(root, name) {
       h: Math.max(1, box.h),
       ref,
       value,
+      symbolId: val(n, "path")?.split("/").at(-1),
       footprint: n[1],
       pads,
       side: l,
@@ -282,9 +284,8 @@ function schematic(root, name) {
   const lib = new Map(
     all(get(root, "lib_symbols"), "symbol").map((s) => [s[1], s]),
   );
-  const names = new Map(),
+  const anchors = [],
     wires = [];
-  const key = (p) => p.map((v) => v.toFixed(4)).join();
   for (const n of root.slice(1)) {
     const k = n[0],
       at = xy(n);
@@ -293,17 +294,16 @@ function schematic(root, name) {
       if (p.length) {
         let line = path(
           p,
-          k === "bus" ? "Buses" : "Wires",
+          k === "bus" ? "Buses" : k === "wire" ? "Wires" : "Symbols",
           k === "bus" ? 0.5 : 0.2,
         );
         items.push(line);
-        wires.push(line);
+        if (k !== "polyline") wires.push(line);
       }
     } else if (
       ["label", "global_label", "hierarchical_label", "text"].includes(k)
     ) {
       let net = k === "text" ? "" : n[1];
-      if (net) names.set(key(at), net);
       let t = label(n, (p) => p, n[1], {
         net,
         align: angle(n) === -180 ? "right" : "left",
@@ -311,9 +311,18 @@ function schematic(root, name) {
         y: at[1] - (k === "label" ? 0.95 : 0),
       });
       if (t) items.push(t);
-    } else if (k === "junction")
-      items.push(path(arc(at, 0.43), "Wires", 0.1, { fill: true }));
-    else if (k === "sheet") {
+      if (net)
+        anchors.push({
+          at,
+          item: t,
+          name: net,
+          rank: k === "global_label" ? 4 : k === "hierarchical_label" ? 3 : 2,
+        });
+    } else if (k === "junction") {
+      const dot = path(arc(at, 0.43), "Wires", 0.1, { fill: true });
+      items.push(dot);
+      anchors.push({ at, item: dot, junction: true });
+    } else if (k === "sheet") {
       const [x, y] = at,
         [w, h] = xy(n, "size");
       items.push(rect(x + w / 2, y + h / 2, w, h, "Sheets", 0.35));
@@ -331,7 +340,7 @@ function schematic(root, name) {
             align,
           }),
         );
-        names.set(key([u, v]), pin[1]);
+        anchors.push({ at: [u, v], item: items.at(-1), name: pin[1], rank: 1 });
       }
     } else if (k === "symbol") {
       let id = val(n, "lib_id"),
@@ -341,9 +350,16 @@ function schematic(root, name) {
         unit = val(n, "unit") || "1",
         pads = [],
         shapes = [];
+      const power =
+        (get(part, "power") ||
+          id?.startsWith("power:") ||
+          ref.startsWith("#PWR")) &&
+        p.Value !== "PWR_FLAG";
       function move([u, v]) {
         const m = val(n, "mirror");
-        let [x, y] = rotate([m === "y" ? -u : u, m === "x" ? v : -v], angle(n));
+        let [x, y] = rotate([u, -v], angle(n));
+        if (m === "y") x = -x;
+        if (m === "x") y = -y;
         return [x + at[0], y + at[1]];
       }
       for (const sub of all(part, "symbol")) {
@@ -358,12 +374,19 @@ function schematic(root, name) {
               from = move(a),
               to = move([a[0] + dx, a[1] + dy]),
               num = val(g, "number");
-            if (id?.startsWith("power:")) names.set(key(from), p.Value);
+
             const line = path([from, to], "Pins", 0.16, {
               ref,
               num,
               x: from[0],
               y: from[1],
+            });
+            anchors.push({
+              at: from,
+              item: line,
+              pin: true,
+              name: power ? p.Value : null,
+              rank: 5,
             });
             pads.push(line);
             shapes.push(line);
@@ -403,8 +426,16 @@ function schematic(root, name) {
           reference: property[1] === "Reference",
           angle: 0,
         });
-        if (t) items.push(t);
+        if (t) {
+          items.push(t);
+          if (power && pads.length)
+            anchors.push({ at: pads[0].points[0], item: t });
+        }
       }
+      if (power && pads.length)
+        for (const shape of shapes)
+          if (!pads.includes(shape))
+            anchors.push({ at: pads[0].points[0], item: shape });
       items.push(...shapes);
       if (!ref.startsWith("#"))
         doc.parts.push({
@@ -413,6 +444,7 @@ function schematic(root, name) {
             : { x: at[0], y: at[1], w: 4, h: 4 }),
           ref,
           value: p.Value,
+          symbolId: val(n, "uuid"),
           footprint: p.Footprint || id,
           pads,
           side: "Schematic",
@@ -422,29 +454,7 @@ function schematic(root, name) {
       if (g) items.push(g);
     }
   }
-  const adjacent = new Map();
-  for (const line of wires)
-    for (const q of line.points) {
-      const k = key(q);
-      if (!adjacent.has(k)) adjacent.set(k, []);
-      adjacent.get(k).push(line);
-    }
-  for (const [point, net] of names) {
-    let queue = [point];
-    while (queue.length) {
-      let pt = queue.pop();
-      for (let wire of adjacent.get(pt) || []) {
-        if (wire.net) continue;
-        wire.net = net;
-        for (let p of wire.points) {
-          names.set(key(p), net);
-          queue.push(key(p));
-        }
-      }
-    }
-  }
-  for (let p of doc.parts)
-    for (let pin of p.pads) pin.net = names.get(key(pin.points[0]));
+  connectSchematic(doc, wires, anchors);
   return finish(doc);
 }
 export function readDesign(source, name) {
@@ -456,13 +466,15 @@ export function readDesign(source, name) {
 // Reconcile local labels and the qualified names assigned by PCB Editor.
 // Use numbered component pins as evidence and keep ambiguous names separate.
 function linkNets(schematic, board) {
-  const byRef = new Map(
-    board.parts.map((p) => [p.ref, new Map(p.pads.map((i) => [i.num, i.net]))]),
-  );
+  const byRef = new Map(board.parts.map((p) => [p.ref, p]));
   const links = new Map();
   for (const p of schematic.parts) {
-    const pins = byRef.get(p.ref);
-    if (!pins) continue;
+    const footprint = byRef.get(p.ref);
+    if (!footprint) continue;
+    // A reused designator may refer to a different part on an older board.
+    if (p.symbolId && footprint.symbolId && p.symbolId !== footprint.symbolId)
+      continue;
+    const pins = new Map(footprint.pads.map((i) => [i.num, i.net]));
     for (const pad of p.pads) {
       const net = pins.get(pad.num);
       if (!net) continue;

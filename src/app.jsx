@@ -142,7 +142,7 @@ function App() {
     if (!can(v)) return;
     let dest = v === "Schematic" ? sch : board || sch;
     if (v === "Schematic" && s) {
-      const match = docs.find(
+      const match = [sch, ...docs].find(
         (d) =>
           d.schematic &&
           (s.type === "ref"
@@ -172,7 +172,13 @@ function App() {
       setWarnings([]);
     }
     setDocs(all);
-    select(null);
+    const retained =
+      all === docs &&
+      selection?.type === "net" &&
+      d.nets.includes(selection.key)
+        ? selection
+        : null;
+    select(retained);
     let other = all.filter((x) => x.schematic !== d.schematic);
     let pair =
       (d.pair && other.find((x) => x.path === d.pair)) ||
@@ -184,7 +190,7 @@ function App() {
     setBoard(d.schematic ? pair : d);
     setSch(d.schematic ? d : pair);
     setTab("Layers");
-    changeView(d.schematic ? "Schematic" : "PCB", d, null);
+    changeView(d.schematic ? "Schematic" : "PCB", d, retained);
     setHidden(defaultSet(d));
     setFlip(false);
   }
@@ -550,6 +556,8 @@ function App() {
               </div>
               {selection && (
                 <Inspector
+                  docs={docs}
+                  switchDoc={switchDoc}
                   {...{ doc, selection, select, locate, view, go, can, board }}
                 />
               )}
@@ -750,9 +758,9 @@ function App() {
           {menu === "help" && (
             <>
               <p>
-                Scroll to zoom and drag to pan. Click a component or track to
-                inspect it across views. Shift-click a layer to isolate it. Drag
-                in 3D to orbit the board.
+                Scroll to zoom and drag to pan. Click a component, wire or track
+                to inspect it across views. Shift-click a layer to isolate it.
+                Drag in 3D to orbit the board.
               </p>
               <p>
                 3D bodies are estimates from footprints. The demo illustrates
