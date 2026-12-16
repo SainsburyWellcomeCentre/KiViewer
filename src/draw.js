@@ -1,4 +1,5 @@
 import { rad, contours, rotate, dist } from "./model.js";
+import { layoutText, linesOf } from "./stroke-font.js";
 export const palette = {
   "F.Cu": "#2fce97",
   "B.Cu": "#529eff",
@@ -19,6 +20,13 @@ export const palette = {
   Wires: "#4fdab0",
   Pins: "#e39869",
   Labels: "#e5e9ec",
+  "Global labels": "#f2937f",
+  "Hierarchical labels": "#d6b25f",
+  Fields: "#79cfcf",
+  "Pin names": "#79cfcf",
+  "Pin numbers": "#ec8d80",
+  Text: "#92a8ff",
+  "Drawing sheet": "#8c6a6a",
   Symbols: "#eab968",
   Buses: "#669aff",
   "No-connect flags": "#75baff",
@@ -33,6 +41,23 @@ function shape(p) {
   for (let [x, y] of p) s.lineTo(x, y);
   return s;
 }
+// Imported text has a pen width and uses KiCad's stroke font. Fall back to a
+// browser font for outline fonts and scripts outside the glyph table.
+const layouts = new WeakMap();
+function lettering(i) {
+  if (i.str === undefined || !i.pen || i.face) return null;
+  if (layouts.get(i)?.str !== i.str)
+    layouts.set(i, { str: i.str, layout: layoutText(i) });
+  return layouts.get(i).layout;
+}
+function strokes(i) {
+  const layout = lettering(i);
+  if (!layout) return null;
+  const s = new Path2D();
+  for (const line of layout.strokes)
+    line.forEach(([x, y], n) => (n ? s.lineTo(x, y) : s.moveTo(x, y)));
+  return s;
+}
 function prepare(doc) {
   if (cache.has(doc)) return cache.get(doc);
   let edges = contours(doc.items),
@@ -41,28 +66,55 @@ function prepare(doc) {
   let b = doc.box;
   if (!edges.length) base.rect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
   let order = (i) =>
-    i.noConnect
-      ? 7
-      : i.zone
-        ? 0
-        : i.track
-          ? i.layer === "F.Cu"
-            ? 2
-            : 1
-          : i.layer === "Packages"
-            ? 3
-            : i.layer === "Pads" || i.layer === "Vias"
-              ? 4
-              : i.str
-                ? 6
-                : 5;
+    i.layer === "Drawing sheet"
+      ? -2
+      : i.body
+        ? -1
+        : i.noConnect
+          ? 7
+          : i.zone
+            ? 0
+            : i.track
+              ? i.layer === "F.Cu"
+                ? 2
+                : 1
+              : i.layer === "Packages"
+                ? 3
+                : i.layer === "Pads" || i.layer === "Vias"
+                  ? 4
+                  : i.str
+                    ? 6
+                    : 5;
   let objects = doc.items
     .slice()
     .sort((a, b) => order(a) - order(b))
-    .map((i) => [i, i.points ? shape(i.points) : null]);
+    .map((i) => [i, i.points ? shape(i.points) : strokes(i)]);
   let data = { base, objects, edges };
   cache.set(doc, data);
   return data;
+}
+// Write a line in a browser font, with a bar over ~{names}.
+function writeLine(ctx, line, y) {
+  let plain = "";
+  const bars = [];
+  for (const [, mark, inside, rest] of line.matchAll(
+    /([~^_])\{([^{}]*)\}|([^])/g,
+  )) {
+    const from = plain.length;
+    plain += inside ?? rest;
+    if (mark === "~") bars.push([from, plain.length]);
+  }
+  ctx.fillText(plain, 0, y);
+  if (!bars.length) return;
+  const width = (end) => ctx.measureText(plain.slice(0, end)).width,
+    start = { left: 0, right: -1 }[ctx.textAlign] ?? -0.5;
+  for (const [from, to] of bars)
+    ctx.fillRect(
+      start * width(plain.length) + width(from),
+      y - 60,
+      width(to) - width(from),
+      8,
+    );
 }
 export function paint(
   ctx,
@@ -75,7 +127,7 @@ export function paint(
   let { base, objects } = prepare(doc);
   ctx.lineJoin = ctx.lineCap = "round";
   if (!doc.schematic) {
-    ctx.fillStyle = physical ? "#075644" : "#074438";
+    ctx.fillStyle = physical ? "#063c2e" : "#074438";
     ctx.fill(base, "evenodd");
   }
   const matrix = ctx.getTransform();
@@ -109,9 +161,18 @@ export function paint(
         continue;
       const match = sel && i[field] === sel;
       if (!!match !== !!pass) continue;
-      let ink = match ? "#ffef78" : color(i.layer);
-      let opacity = sel && !match ? 0.22 : 1;
-      if (i.zone) opacity *= match ? 0.58 : 0.19;
+      let ink = match
+        ? "#ffef78"
+        : i.ink || color(physical ? i.layer.replace(/^B\./, "F.") : i.layer);
+      let opacity = sel && !match ? 0.22 : i.dim && !match ? 0.5 : 1;
+      // Copper under solder mask only shows through it.
+      const covered =
+        physical && i.open && !match && !i.open.includes(flipped ? "B" : "F");
+      if (covered) {
+        ink = color("F.Cu");
+        opacity *= 0.17;
+      }
+      if (i.zone) opacity *= match ? 0.58 : physical ? 0.13 : 0.19;
       if (i.track)
         opacity *= match
           ? 1
@@ -124,15 +185,30 @@ export function paint(
       if (i.layer === "Packages" && !match) ink = "#0a302d";
       if (i.noConnect) {
         // Keep the X legible when the whole sheet fits the viewport.
-        const r = Math.max(0.635, 2.4 * pixel);
+        const r = Math.max(0.61, 2.4 * pixel);
         ctx.beginPath();
         ctx.moveTo(i.x - r, i.y - r);
         ctx.lineTo(i.x + r, i.y + r);
         ctx.moveTo(i.x - r, i.y + r);
         ctx.lineTo(i.x + r, i.y - r);
         ctx.strokeStyle = ink;
-        ctx.lineWidth = Math.max(0.2, 1.25 * pixel);
+        ctx.lineWidth = Math.max(0.1524, 1.25 * pixel);
         ctx.stroke();
+      } else if (i.str !== undefined && p) {
+        ctx.save();
+        ctx.translate(i.x, i.y);
+        ctx.rotate((i.angle || 0) * rad);
+        if (i.mirror) ctx.scale(-1, 1);
+        if (i.knockout) {
+          const { x, y, w, h } = lettering(i).box,
+            m = i.pen / 2 + i.size / 9;
+          ctx.fillStyle = ink;
+          ctx.fillRect(x - w / 2 - m, y - h / 2 - m, w + 2 * m, h + 2 * m);
+        }
+        ctx.strokeStyle = i.knockout ? "#074438" : ink;
+        ctx.lineWidth = Math.max(i.pen, 0.8 * pixel);
+        ctx.stroke(p);
+        ctx.restore();
       } else if (p) {
         ctx.strokeStyle = ctx.fillStyle = ink;
         ctx.lineWidth = (i.width || 0.13) * (match ? 1.45 : 1);
@@ -144,9 +220,16 @@ export function paint(
         ) {
           ctx.lineWidth = Math.max(ctx.lineWidth, 2.5 * pixel);
         }
-        if (i.busEntry) ctx.lineWidth = Math.max(ctx.lineWidth, 1.25 * pixel);
+        if (doc.schematic)
+          ctx.lineWidth = Math.max(
+            ctx.lineWidth,
+            (i.busEntry ? 1.25 : 1) * pixel,
+          );
+        if (i.body) ctx.fillStyle = match ? "#45411f" : "#2a2922";
         if (i.fill) ctx.fill(p);
-        if (!i.zone || !i.fill) ctx.stroke(p);
+        if (i.dash) ctx.setLineDash(i.dash);
+        if (!i.solid && (!i.zone || !i.fill)) ctx.stroke(p);
+        if (i.dash) ctx.setLineDash([]);
       } else if (i.str) {
         ctx.save();
         ctx.translate(i.x, i.y);
@@ -157,12 +240,23 @@ export function paint(
         ctx.textBaseline = "middle";
         ctx.scale(i.size * 0.012, i.size * 0.013);
         ctx.font =
-          (i.bold ? "800" : i.size > 1 ? "600" : "500") +
+          (i.italic ? "italic " : "") +
+          (i.bold ? "800" : i.size > 1 && !i.pen ? "600" : "500") +
           " 100px " +
-          (doc.schematic || i.bold
+          (i.face ? JSON.stringify(i.face) + ", " : "") +
+          (doc.schematic || i.bold || i.pen
             ? "Inter Variable, sans-serif"
             : "Consolas, monospace");
-        ctx.fillText(i.str, 0, 0);
+        const lines = linesOf(i.str),
+          shift = { top: 0, bottom: 1 - lines.length }[i.valign];
+        lines.forEach((line, n) =>
+          writeLine(
+            ctx,
+            line,
+            (n + (shift ?? (1 - lines.length) / 2)) * 125 +
+              ({ top: 45, bottom: -45 }[i.valign] || 0),
+          ),
+        );
         ctx.restore();
       } else if (i.w && i.h) {
         ctx.save();
@@ -186,8 +280,16 @@ export function paint(
           }
         }
         if (i.hole) {
+          const high = i.slot || i.hole;
+          if (covered) ctx.globalAlpha = 0.6;
           ctx.beginPath();
-          ctx.arc(0, 0, i.hole / 2, 0, Math.PI * 2);
+          ctx.roundRect(
+            -i.hole / 2,
+            -high / 2,
+            i.hole,
+            high,
+            Math.min(i.hole, high) / 2,
+          );
           ctx.fillStyle = "#0c1417";
           ctx.fill();
         }
@@ -218,6 +320,17 @@ export function sheetAt(doc, [x, y], hidden, margin = 0) {
       y >= b.y - margin &&
       y <= b.y + b.h + margin,
   );
+}
+function onText(i, [x, y]) {
+  const box = lettering(i)?.box;
+  if (!box)
+    return (
+      Math.abs(i.y - y) < i.size * 0.65 &&
+      Math.abs(i.x - x) < i.str.length * i.size * 0.36
+    );
+  let [u, v] = rotate([x - i.x, y - i.y], -i.angle || 0);
+  if (i.mirror) u = -u;
+  return Math.abs(u - box.x) < box.w / 2 && Math.abs(v - box.y) < box.h / 2;
 }
 export function pick(doc, q, hidden, tol) {
   let hit,
@@ -262,12 +375,7 @@ export function pick(doc, q, hidden, tol) {
         }
       }
     }
-    if (
-      i.str &&
-      Math.abs(i.y - y) < i.size * 0.65 &&
-      Math.abs(i.x - x) < i.str.length * i.size * 0.36 &&
-      (i.ref || i.net)
-    )
+    if (i.str && (i.ref || i.net) && onText(i, q))
       hit = { type: i.net ? "net" : "ref", key: i.net || i.ref };
   }
   // Wire ends often fall inside symbol bounds. Their visible strokes take

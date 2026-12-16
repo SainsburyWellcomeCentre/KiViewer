@@ -1,155 +1,117 @@
-import { connectSchematic } from "./connectivity.js";
+import { drawingRules, schematic } from "./schematic.js";
 import {
   ignored,
   isProject,
   isArchive,
   isDesign,
+  isDrawingSheet,
+  isModel,
   normalize,
   stem,
   leaf,
 } from "./project-files.js";
+import { sheet, finish, pad, path, bounds, rotate } from "./model.js";
 import {
-  sheet,
-  finish,
-  pad,
-  path,
-  text,
-  rect,
-  arc,
-  dist,
-  bounds,
-  rotate,
-} from "./model.js";
+  all,
+  angle,
+  fontOf,
+  get,
+  graphic,
+  hidden,
+  justifyOf,
+  layer,
+  parse,
+  propertyList,
+  props,
+  pts,
+  threePoint,
+  val,
+  xy,
+} from "./sexpr.js";
+import { drawingSheet, frame, titleFields } from "./worksheet.js";
+import { modelLibrary } from "./model-files.js";
 import { unzipSync, strFromU8 } from "fflate";
 
-function parse(source) {
-  const stack = [],
-    roots = [];
-  let parent = roots;
-  for (const [s] of source.matchAll(/"(?:[^"\\]|\\.)*"|[()]|[^\s()"]+/g)) {
-    if (s === "(") {
-      const node = [];
-      parent.push(node);
-      stack.push(parent);
-      parent = node;
-    } else if (s === ")") {
-      parent = stack.pop();
-      if (!parent) throw Error("Unmatched closing parenthesis");
-    } else
-      parent.push(
-        s[0] === '"'
-          ? s
-              .slice(1, -1)
-              .replace(/\\([\\nt"])/g, (_, c) =>
-                c === "n" ? "\n" : c === "t" ? "\t" : c,
-              )
-          : s,
-      );
-  }
-  if (stack.length || roots.length !== 1)
-    throw Error("Incomplete or invalid KiCad file");
-  return roots[0];
-}
-const all = (n, k) => n?.filter((a) => Array.isArray(a) && a[0] === k) || [];
-const get = (n, k) => n?.find((a) => Array.isArray(a) && a[0] === k);
-const val = (n, k) => get(n, k)?.[1];
-const xy = (n, k = "at") => {
-  let v = get(n, k);
-  return [+v?.[1] || 0, +v?.[2] || 0];
-};
-const props = (n) =>
-  Object.fromEntries(all(n, "property").map((p) => [p[1], p[2]]));
-const pts = (n) => all(get(n, "pts"), "xy").map((p) => [+p[1], +p[2]]);
-const layer = (n) => val(n, "layer") || "";
-const angle = (n) => -(+get(n, "at")?.[3] || 0);
-function threePoint(a, b, c) {
-  const [x, y] = a,
-    u = b[0] - x,
-    v = b[1] - y,
-    s = c[0] - x,
-    t = c[1] - y,
-    d = 2 * (u * t - v * s);
-  if (Math.abs(d) < 1e-9) return [a, b, c];
-  const o = [
-    x + ((u * u + v * v) * t - (s * s + t * t) * v) / d,
-    y + ((s * s + t * t) * u - (u * u + v * v) * s) / d,
-  ];
-  const theta = ([X, Y]) => Math.atan2(Y - o[1], X - o[0]);
-  let delta = theta(c) - theta(a);
-  if (d * delta < 0) delta += Math.sign(d) * 2 * Math.PI;
-  return arc(o, dist(a, o), theta(a), delta);
-}
-function graphic(n, move, attrs) {
-  let a = xy(n, "start"),
-    b = xy(n, "end"),
-    o = xy(n, "center"),
-    p;
-  switch (n[0].replace(/^(fp|gr)_/, "")) {
-    case "line":
-      p = [a, b];
-      break;
-    case "arc":
-      p = threePoint(a, xy(n, "mid"), b);
-      break;
-    case "circle":
-      p = arc(o, +val(n, "radius") || dist(o, b));
-      break;
-    case "rect":
-    case "rectangle":
-      p = [a, [b[0], a[1]], b, [a[0], b[1]], a];
-      break;
-    case "poly":
-    case "polyline":
-      p = pts(n);
-      break;
-    default:
-      return;
-  }
-  const fill = get(n, "fill");
-  if (p.length)
-    return path(
-      p.map(move),
-      layer(n) || "Symbols",
-      +val(get(n, "stroke"), "width") || +val(n, "width") || 0.15,
-      {
-        fill:
-          ["yes", "solid"].includes(fill?.[1]) ||
-          val(fill, "type") === "outline",
-        ...attrs,
-      },
-    );
-}
+// Board text: the angle is already absolute, and KiCad keeps it readable.
 function label(n, move, str, attrs) {
-  const effects = get(n, "effects");
-  if (
-    !str ||
-    n.includes("hide") ||
-    val(n, "hide") === "yes" ||
-    val(effects, "hide") === "yes" ||
-    effects?.includes("hide")
-  )
-    return;
-  let justify = get(effects, "justify");
-  return text(...move(xy(n)), str, xy(get(effects, "font"), "size")[1] || 1, {
+  if (!str || hidden(n)) return;
+  const font = fontOf(n, 1),
+    least = Math.min(font.size, font.wide),
+    pen = font.thickness || least / (font.bold ? 5 : 8);
+  const [x, y] = move(xy(n));
+  return {
+    ...font,
+    ...justifyOf(n),
+    str,
+    x,
+    y,
+    pen: Math.min(pen, least / 4),
     layer: layer(n) || "Labels",
     angle: angle(n),
-    align: justify?.includes("left")
-      ? "left"
-      : justify?.includes("right")
-        ? "right"
-        : "center",
-    mirror: justify?.includes("mirror"),
+    knockout: !!get(n, "layer")?.includes("knockout"),
     ...attrs,
-  });
+  };
+}
+// Footprint text turns over rather than read upside down, unless unlocked.
+const upright = (a) => a - 180 * Math.floor((a + 90) / 180);
+// Sides ("F", "B") where the solder mask leaves a pad or via open.
+function openSides(layers) {
+  return ["F", "B"].filter((s) =>
+    layers?.some((l) => l === "*.Mask" || l === s + ".Mask"),
+  );
+}
+// Vias are covered unless the board or the via itself says otherwise.
+function bareSides(n, usual) {
+  const rule = get(n, "tenting");
+  if (!rule) return usual;
+  return ["front", "back"]
+    .filter((s) => {
+      const own = val(rule, s);
+      if (own === "none") return usual.includes(s === "front" ? "F" : "B");
+      return own ? own === "no" : !rule.includes(s);
+    })
+    .map((s) => (s === "front" ? "F" : "B"));
+}
+// 3D models are placed in mm, or in inches by KiCad 5.
+const visibleModel = (n) => val(n, "hide") !== "yes" && !n.includes("hide");
+function modelOf(n) {
+  const triple = (key, other) =>
+    get(get(n, key), "xyz")?.slice(1, 4).map(Number) || other;
+  return {
+    path: n[1],
+    offset: triple("offset") || triple("at", [0, 0, 0]).map((v) => v * 25.4),
+    scale: triple("scale", [1, 1, 1]),
+    rotate: triple("rotate", [0, 0, 0]),
+  };
+}
+// Files stored in the board are compressed and wrapped in base64 text.
+function embeddedModels(root) {
+  const found = new Map();
+  for (const n of [root, ...all(root, "footprint")])
+    for (const f of all(get(n, "embedded_files"), "file")) {
+      const data = get(f, "data");
+      if (val(f, "type") === "model" && data)
+        found.set(val(f, "name"), data.slice(1).join("").replace(/\|/g, ""));
+    }
+  return found;
+}
+// A pad seen in the footprint's own directions, with its sides swapped if it
+// stands across them.
+function quarter({ w, h }, [x, y], angle) {
+  const across = Math.abs(Math.round(angle / 90)) % 2;
+  return { x, y, w: across ? h : w, h: across ? w : h };
 }
 function pcb(root, name) {
   let doc = sheet(name),
     items = doc.items;
+  doc.fields = { ...titleFields(root, {}), FILENAME: name };
+  doc.embedded = embeddedModels(root);
   doc.copper = (get(root, "layers") || [])
     .filter((l) => l[1]?.endsWith(".Cu"))
     .map((l) => l[1]);
   doc.thickness = +val(get(root, "general"), "thickness") || 1.6;
   const nets = new Map(all(root, "net").map((n) => [n[1], n[2] ?? n[1]]));
+  const bare = bareSides(get(root, "setup"), []);
   const net = (n) => {
     let v = val(n, "net");
     return (
@@ -178,6 +140,7 @@ function pcb(root, name) {
         pad(...xy(n), d, d, "", net(n), {
           layer: "Vias",
           round: true,
+          open: bareSides(n, bare),
           hole: +val(n, "drill") || d * 0.48,
         }),
       );
@@ -221,13 +184,17 @@ function pcb(root, name) {
       if (key === "pad") {
         const [w, h] = xy(sub, "size"),
           side = val(sub, "layers");
-        let hole = get(sub, "drill");
+        const drill = get(sub, "drill") || [],
+          size = drill.filter((v) => Number.isFinite(+v)).map(Number);
         const land = pad(...move(xy(sub)), w, h, sub[1], net(sub), {
           angle: angle(sub),
           round: ["circle", "oval"].includes(sub[3]),
           radius: w * (+val(sub, "roundrect_rratio") || 0),
-          hole: +(hole?.[1] === "oval" ? hole[2] : hole?.[1]) || 0,
+          // A slot has a second size, along the pad's own vertical axis.
+          hole: size[0] || 0,
+          ...(size[1] && size[1] !== size[0] && { slot: size[1] }),
           side,
+          open: openSides(get(sub, "layers")),
           ref,
           npth: sub[2] === "np_thru_hole",
         });
@@ -243,11 +210,12 @@ function pcb(root, name) {
             .replaceAll("$" + "{VALUE}", value),
           {
             ref,
-            angle: angle(sub) + ang,
             reference: /reference/i.test(sub[1]),
           },
         );
-        if (t) items.push(t);
+        if (!t) continue;
+        if (val(sub, "unlocked") !== "yes") t.angle = upright(t.angle);
+        items.push(t);
       } else if (key.startsWith("fp_")) {
         let s = graphic(sub, move, { ref });
         if (s) {
@@ -257,6 +225,16 @@ function pcb(root, name) {
       }
     }
     const fab = shapes.filter((s) => s.layer.endsWith(".Fab"));
+    // The body outline in the footprint's own directions, for the 3D view.
+    const silk = shapes.filter((s) => s.layer.endsWith(".SilkS"));
+    const turned = (
+      fab.length ? fab : pads.length ? [...pads, ...silk] : []
+    ).map((i) =>
+      i.points
+        ? { points: i.points.map(([a, b]) => rotate([a - x, b - y], -ang)) }
+        : quarter(i, rotate([i.x - x, i.y - y], -ang), i.angle - ang),
+    );
+    const body = turned.length ? bounds(turned) : null;
     let box = bounds(fab.length ? fab : pads.length ? pads : shapes);
     if (!Number.isFinite(box.x)) box = { x, y, w: 2, h: 2 };
     doc.parts.push({
@@ -267,217 +245,20 @@ function pcb(root, name) {
       value,
       symbolId: val(n, "path")?.split("/").at(-1),
       footprint: n[1],
+      pose: { at: [x, y], angle: ang },
+      ...(body && { body: { ...body, fab: !!fab.length } }),
+      models: all(n, "model").filter(visibleModel).map(modelOf),
       pads,
+      properties: propertyList(n),
       side: l,
     });
   }
   return finish(doc);
 }
-function schematic(root, name) {
-  const doc = sheet(name, true),
-    items = doc.items;
-  doc.blocks = [];
-  const lib = new Map(
-    all(get(root, "lib_symbols"), "symbol").map((s) => [s[1], s]),
-  );
-  const anchors = [],
-    wires = [];
-  for (const n of root.slice(1)) {
-    const k = n[0],
-      at = xy(n);
-    if (["wire", "bus", "polyline"].includes(k)) {
-      let p = pts(n);
-      if (p.length) {
-        let line = path(
-          p,
-          k === "bus" ? "Buses" : k === "wire" ? "Wires" : "Symbols",
-          k === "bus" ? 0.5 : 0.2,
-        );
-        items.push(line);
-        if (k !== "polyline") wires.push(line);
-      }
-    } else if (
-      ["label", "global_label", "hierarchical_label", "text"].includes(k)
-    ) {
-      let net = k === "text" ? "" : n[1];
-      let t = label(n, (p) => p, n[1], {
-        net,
-        align: angle(n) === -180 ? "right" : "left",
-        angle: angle(n) % 180,
-        y: at[1] - (k === "label" ? 0.95 : 0),
-      });
-      if (t) items.push(t);
-      if (net)
-        anchors.push({
-          at,
-          item: t,
-          name: net,
-          rank: k === "global_label" ? 4 : k === "hierarchical_label" ? 3 : 2,
-        });
-    } else if (k === "no_connect") {
-      items.push({
-        layer: "No-connect flags",
-        noConnect: true,
-        x: at[0],
-        y: at[1],
-      });
-    } else if (k === "bus_entry") {
-      const [dx, dy] = xy(n, "size");
-      const end = [at[0] + dx, at[1] + dy];
-      const width = Number(val(get(n, "stroke"), "width")) || 0.22;
-      items.push(path([at, end], "Wires", width, { busEntry: true }));
-    } else if (k === "junction") {
-      const dot = path(arc(at, 0.43), "Wires", 0.1, { fill: true });
-      items.push(dot);
-      anchors.push({ at, item: dot, junction: true });
-    } else if (k === "sheet") {
-      const [x, y] = at,
-        [w, h] = xy(n, "size");
-      const file = all(n, "property").find((p) =>
-        /^sheet\s*file$/i.test(p[1]),
-      )?.[2];
-      if (file) {
-        const title = all(n, "property").find((p) =>
-          /^sheet\s*name$/i.test(p[1]),
-        )?.[2];
-        doc.blocks.push({ x, y, w, h, file, title: title || stem(leaf(file)) });
-      }
-      items.push(rect(x + w / 2, y + h / 2, w, h, "Sheets", 0.35));
-      for (const p of all(n, "property")) {
-        const t = label(p, (q) => q, p[2], { layer: "Sheets" });
-        if (t) items.push(t);
-      }
-      for (const pin of all(n, "pin")) {
-        let [u, v] = xy(pin);
-        const align = u < x + w / 2 ? "left" : "right";
-        items.push(
-          text(u + (align === "left" ? 0.7 : -0.7), v, pin[1], 1.25, {
-            layer: "Pins",
-            net: pin[1],
-            align,
-          }),
-        );
-        anchors.push({ at: [u, v], item: items.at(-1), name: pin[1], rank: 1 });
-      }
-    } else if (k === "symbol") {
-      let id = val(n, "lib_id"),
-        part = lib.get(id),
-        p = props(n),
-        ref = p.Reference || "?",
-        unit = val(n, "unit") || "1",
-        pads = [],
-        shapes = [];
-      const power =
-        (get(part, "power") ||
-          id?.startsWith("power:") ||
-          ref.startsWith("#PWR")) &&
-        p.Value !== "PWR_FLAG";
-      function move([u, v]) {
-        const m = val(n, "mirror");
-        let [x, y] = rotate([u, -v], angle(n));
-        if (m === "y") x = -x;
-        if (m === "x") y = -y;
-        return [x + at[0], y + at[1]];
-      }
-      for (const sub of all(part, "symbol")) {
-        let [, u, style] = sub[1].match(/_(\d+)_(\d+)$/) || [];
-        if ((u && u !== "0" && u !== unit) || style === "2") continue;
-        for (const g of sub.slice(2)) {
-          let s = graphic(g, move, { ref });
-          if (s) shapes.push(s);
-          if (g[0] === "pin") {
-            const a = xy(g),
-              [dx, dy] = rotate([+val(g, "length") || 0, 0], -angle(g)),
-              from = move(a),
-              to = move([a[0] + dx, a[1] + dy]),
-              num = val(g, "number");
-
-            const line = path([from, to], "Pins", 0.16, {
-              ref,
-              num,
-              x: from[0],
-              y: from[1],
-            });
-            anchors.push({
-              at: from,
-              item: line,
-              pin: true,
-              name: power ? p.Value : null,
-              rank: 5,
-            });
-            pads.push(line);
-            shapes.push(line);
-            let pin = val(g, "name");
-            if (
-              pin &&
-              pin !== "~" &&
-              !get(part, "pin_names")?.includes("hide") &&
-              val(get(part, "pin_names"), "hide") !== "yes" &&
-              dist(from, to) > 0
-            ) {
-              let horizontal = Math.abs(to[0] - from[0]) > 0.01,
-                dir = horizontal
-                  ? Math.sign(to[0] - from[0])
-                  : Math.sign(to[1] - from[1]);
-              items.push(
-                text(
-                  to[0] + (horizontal ? dir * 0.7 : 0),
-                  to[1] + (horizontal ? 0 : dir * 0.7),
-                  pin,
-                  1,
-                  {
-                    ref,
-                    layer: "Labels",
-                    align: dir > 0 ? "left" : "right",
-                    angle: horizontal ? 0 : 90,
-                  },
-                ),
-              );
-            }
-          }
-        }
-      }
-      for (let property of all(n, "property")) {
-        let t = label(property, (v) => v, property[2], {
-          ref,
-          reference: property[1] === "Reference",
-          angle: 0,
-        });
-        if (t) {
-          items.push(t);
-          if (power && pads.length)
-            anchors.push({ at: pads[0].points[0], item: t });
-        }
-      }
-      if (power && pads.length)
-        for (const shape of shapes)
-          if (!pads.includes(shape))
-            anchors.push({ at: pads[0].points[0], item: shape });
-      items.push(...shapes);
-      if (!ref.startsWith("#"))
-        doc.parts.push({
-          ...(shapes.length
-            ? bounds(shapes)
-            : { x: at[0], y: at[1], w: 4, h: 4 }),
-          ref,
-          value: p.Value,
-          symbolId: val(n, "uuid"),
-          footprint: p.Footprint || id,
-          pads,
-          side: "Schematic",
-        });
-    } else if (Array.isArray(n)) {
-      let g = graphic(n, (v) => v, {});
-      if (g) items.push(g);
-    }
-  }
-  connectSchematic(doc, wires, anchors);
-  return finish(doc);
-}
-export function readDesign(source, name) {
+export function readDesign(source, name, rules) {
   const root = parse(source.trim());
   if (root[0] === "kicad_pcb") return pcb(root, name);
-  if (root[0] === "kicad_sch") return schematic(root, name);
+  if (root[0] === "kicad_sch") return schematic(root, name, rules);
   throw Error("Expected a modern KiCad board or schematic.");
 }
 // Reconcile local labels and the qualified names assigned by PCB Editor.
@@ -516,9 +297,15 @@ function linkNets(schematic, board) {
 }
 export function projectEntries(files) {
   const entries = new Map();
+  const archives = [];
   let total = 0;
   function accept(name, size) {
-    if (!isDesign(name) || ignored(name) || !normalize(name)) return false;
+    if (
+      !(isDesign(name) || isDrawingSheet(name)) ||
+      ignored(name) ||
+      !normalize(name)
+    )
+      return false;
     total += size;
     if (total > 60 * 1024 * 1024)
       throw Error(
@@ -538,6 +325,7 @@ export function projectEntries(files) {
   }
   for (const { name, bytes } of files) {
     if (isArchive(name)) {
+      archives.push(bytes);
       const selected = unzipSync(bytes, {
         filter: (f) => accept(f.name, f.originalSize),
       });
@@ -546,27 +334,30 @@ export function projectEntries(files) {
     } else if (accept(name, bytes.length)) add(name, bytes);
   }
   const projects = [...entries.keys()].filter(isProject).sort();
-  if (entries.size === projects.length)
+  if (![...entries.keys()].some((n) => /\.kicad_(pcb|sch)$/i.test(n)))
     throw Error(
       projects.length
         ? "A .kicad_pro file contains project settings. Choose the containing folder or a ZIP with the board and schematic files."
         : "No KiCad designs found. Choose a folder or ZIP containing .kicad_pcb or .kicad_sch files.",
     );
-  return { entries, projects };
+  return { entries, projects, archives };
 }
 
 export function openProject({ entries, projects }, project = projects[0]) {
   const docs = [],
     warnings = [],
     seen = new Set();
-  const paths = [...entries.keys()].filter((n) => !isProject(n));
-  const lower = new Map(paths.map((p) => [p.toLowerCase(), p]));
+  const paths = [...entries.keys()].filter(
+    (n) => !isProject(n) && !isDrawingSheet(n),
+  );
+  const lower = new Map([...entries.keys()].map((p) => [p.toLowerCase(), p]));
   const lookup = (p) => (entries.has(p) ? p : lower.get(p.toLowerCase()));
   const directory = (p) => p.slice(0, p.lastIndexOf("/") + 1);
   const root = project ? stem(project) : "";
   const projectDir = directory(root);
   const label = leaf(root);
   const variables = new Map();
+  let rules, border;
   if (project) {
     if (!projects.includes(project))
       throw Error("Select a project from this folder.");
@@ -574,17 +365,19 @@ export function openProject({ entries, projects }, project = projects[0]) {
       const config = JSON.parse(
         strFromU8(entries.get(project)).replace(/^\uFEFF/, ""),
       );
+      rules = drawingRules(config);
       for (const [key, value] of Object.entries(config.text_variables || {}))
         if (typeof value === "string") variables.set(key, value);
+      border = config.schematic?.page_layout_descr_file;
     } catch {
       warnings.push("Could not read settings from " + leaf(project) + ".");
     }
     variables.set("PROJECTNAME", label);
   }
-  function expand(s) {
+  function expand(s, fields) {
     return s.replace(
       /\$\{([^}]+)\}/g,
-      (match, key) => variables.get(key) ?? match,
+      (match, key) => fields?.[key] ?? variables.get(key) ?? match,
     );
   }
   function visit(path, depth = 0) {
@@ -592,7 +385,7 @@ export function openProject({ entries, projects }, project = projects[0]) {
     seen.add(path);
     let doc;
     try {
-      doc = readDesign(strFromU8(entries.get(path)), leaf(path));
+      doc = readDesign(strFromU8(entries.get(path)), leaf(path), rules);
     } catch (e) {
       warnings.push(path + " — " + e.message);
       return;
@@ -602,11 +395,6 @@ export function openProject({ entries, projects }, project = projects[0]) {
     doc.displayPath = path.startsWith(projectDir)
       ? path.slice(projectDir.length)
       : path;
-    if (variables.size) {
-      for (let i of doc.items) if (i.str) i.str = expand(i.str);
-      for (let part of doc.parts)
-        if (part.value) part.value = expand(part.value);
-    }
     docs.push(doc);
     for (const block of doc.blocks || []) {
       const file = block.file;
@@ -644,6 +432,58 @@ export function openProject({ entries, projects }, project = projects[0]) {
   }
   if (!docs.length)
     throw Error(warnings[0] || "No readable board or schematic found.");
+  // Number the sheets, then draw their borders and title blocks.
+  let layout = drawingSheet();
+  if (border) {
+    const file = lookup(
+      normalize(projectDir + expand(border).replace(/^\$\{KIPRJMOD\}/, "")),
+    );
+    try {
+      layout = drawingSheet(strFromU8(entries.get(file)));
+    } catch {
+      warnings.push("Could not read the drawing sheet " + border + ".");
+    }
+  }
+  const byPath = new Map(docs.map((d) => [d.path, d]));
+  for (const top of docs.filter((d) => d.schematic && !d.depth)) {
+    let count = 0;
+    const found = [];
+    function walk(doc, path, name, page, parents) {
+      if (parents.includes(doc) || ++count > 5000) return;
+      if (!doc.fields["#"]) {
+        Object.assign(doc.fields, {
+          "#": page || String(count),
+          SHEETPATH: path,
+          SHEETNAME: name,
+          FILENAME: doc.name,
+        });
+        found.push(doc);
+      }
+      for (const b of doc.blocks)
+        if (byPath.has(b.target))
+          walk(
+            byPath.get(b.target),
+            path + b.title + "/",
+            b.title,
+            b.page || top.pages.get(b.uuid),
+            [...parents, doc],
+          );
+    }
+    walk(top, "/", "", top.pages.get(""), []);
+    for (const doc of found) doc.fields["##"] = String(count);
+  }
+  for (const doc of docs) {
+    const fill = (s) => expand(expand(s, doc.fields), doc.fields);
+    for (const i of doc.items) if (i.str) i.str = fill(i.str);
+    for (const part of doc.parts) {
+      if (part.value) part.value = fill(part.value);
+      for (const field of part.properties) field[1] = fill(field[1]);
+    }
+    if (doc.schematic) {
+      doc.items.push(...frame(layout, doc.page, fill, doc.fields["#"] === "1"));
+      finish(doc);
+    }
+  }
   const boards = docs.filter((d) => !d.schematic);
   const sheets = docs.filter((d) => d.schematic);
   const childPaths = new Set(
@@ -673,6 +513,36 @@ export function openProject({ entries, projects }, project = projects[0]) {
     warnings,
     project: label,
   };
+}
+// Unpack only those 3D models in a ZIP that its boards use.
+export function archivedModels({ archives }, docs) {
+  const paths = new Set(
+    docs.flatMap((d) =>
+      d.parts.flatMap((p) => (p.models || []).map((m) => m.path)),
+    ),
+  );
+  const found = [];
+  if (!paths.size) return found;
+  for (const bytes of archives) {
+    const names = [];
+    unzipSync(bytes, {
+      filter(f) {
+        if (isModel(f.name) && !ignored(f.name)) names.push({ name: f.name });
+        return false;
+      },
+    });
+    const library = modelLibrary();
+    library.add(names);
+    const used = new Set([...paths].map((p) => library.find(p)?.name));
+    let total = 0;
+    const models = unzipSync(bytes, {
+      filter: (f) =>
+        used.has(f.name) && (total += f.originalSize) < 200 * 1024 * 1024,
+    });
+    for (const [name, content] of Object.entries(models))
+      found.push({ name: normalize(name), bytes: content });
+  }
+  return found;
 }
 export function loadFiles(files) {
   return openProject(projectEntries(files)).docs;

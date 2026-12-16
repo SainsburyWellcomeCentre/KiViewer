@@ -120,6 +120,10 @@ header {
   flex: none;
 }
 .project {
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 500;
   gap: 9px;
   height: 38px;
   padding: 0 6px;
@@ -138,7 +142,6 @@ header {
   border-radius: 4px;
   font-weight: 500;
 }
-.project svg,
 footer button svg {
   width: 15px;
   color: #9fa6b0;
@@ -225,6 +228,29 @@ aside {
 .tabs .tab:after {
   left: 0;
   right: 0;
+}
+.sheets {
+  flex: none;
+  max-height: 42%;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--edge);
+}
+.sheets section {
+  border-top: 0;
+}
+.sheets .group {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.sheets .result {
+  height: 32px;
+}
+.sheets .picked svg {
+  color: var(--mint);
+}
+.sheets .marked {
+  box-shadow: inset 0 0 0 1px var(--mint);
 }
 .sidebody {
   flex: 1;
@@ -492,6 +518,53 @@ kbd {
   color: #fff4ab;
   pointer-events: none;
 }
+.models {
+  position: absolute;
+  left: 20px;
+  bottom: 24px;
+  width: 268px;
+  padding: 12px 14px;
+  font-size: 0.8rem;
+  background: #1f2329;
+  border: 1px solid #383d45;
+  border-radius: 8px;
+  box-shadow: 0 4px 18px #0004;
+}
+.models p {
+  margin: 6px 0;
+}
+.models > .icon {
+  float: right;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px 0 4px;
+}
+.models summary {
+  cursor: pointer;
+  color: #979fac;
+}
+.models ul {
+  max-height: 130px;
+  overflow: auto;
+  margin: 6px 0;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}
+.models > button:not(.icon) {
+  width: 100%;
+  height: 32px;
+  margin-top: 8px;
+  gap: 8px;
+  background: #2b3037;
+  border: 1px solid #383d45;
+  border-radius: 6px;
+}
+.models > button:not(.icon):hover {
+  background: #343941;
+}
+.models button svg {
+  width: 15px;
+}
 footer {
   height: 34px;
   border-top: 1px solid var(--edge);
@@ -556,21 +629,12 @@ footer button {
 .empty nav {
   visibility: hidden;
 }
-.files {
-  top: 58px;
-  left: 170px;
-  max-width: min(90vw, 390px);
-  max-height: 70vh;
-  overflow: auto;
-}
-.files button,
 .units button {
   min-width: 100%;
   justify-content: flex-start;
   height: 38px;
   gap: 13px;
 }
-.files button svg:last-child:not(:first-child),
 .units svg {
   margin-left: auto;
   color: var(--mint);
@@ -654,6 +718,27 @@ p {
 }
 .inspector h4 {
   margin: 16px 0 10px;
+}
+.properties {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 7px 12px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #363b42;
+  font-size: 0.79rem;
+  line-height: 1.4;
+}
+.properties dt {
+  color: #979fac;
+  overflow-wrap: anywhere;
+}
+.properties dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.properties a {
+  color: var(--mint);
 }
 .chips {
   display: flex;
@@ -934,9 +1019,6 @@ tr:hover {
     max-height: 34%;
     width: calc(100% - 20px);
   }
-  .files {
-    left: 12px;
-  }
   .top {
     left: 12px;
     right: 12px;
@@ -1181,18 +1263,6 @@ button.hint {
   font-size: 0.84rem;
   margin: 18px 0 0;
 }
-.files .project-summary {
-  font-size: 0.8rem;
-  margin: 4px 9px 9px;
-}
-.files button span {
-  max-width: 255px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.files h4 {
-  overflow-wrap: anywhere;
-}
 .warnings {
   max-height: 120px;
   overflow: auto;
@@ -1206,14 +1276,6 @@ button.hint {
   margin: 6px 9px;
   font-size: 0.8rem;
 }
-@media (max-width: 480px) {
-  .files button span {
-    max-width: 55vw;
-  }
-  .files {
-    max-width: 93vw;
-  }
-}
 
 .parent-sheet {
   font-size: 0.845rem;
@@ -1226,5 +1288,11 @@ button.hint {
   }
   .parent-sheet span {
     display: none;
+  }
+}
+@media (max-width: 900px) {
+  .models {
+    left: 12px;
+    bottom: 80px;
   }
 }

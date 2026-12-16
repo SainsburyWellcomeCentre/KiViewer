@@ -1,31 +1,61 @@
 # KiViewer
 
-A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js.
+A read-only KiCad viewer that runs in your browser. Open a project to explore its schematic, PCB, 3D board and bill of materials. Files you open stay in your browser.
 
-**[Live Viewer](https://sainsburywellcomecentre.github.io/KiViewer/)**
+[![Open the live viewer](docs/live-viewer.svg)](https://sainsburywellcomecentre.github.io/KiViewer/)
 
-## Open the viewer
+## Get started
 
-Open the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) in a modern browser. Choose **Open project** to load a KiCad folder, ZIP, board or schematic. The 3D view needs WebGL 2.
+1. Open the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) in a modern browser. The 3D view needs WebGL 2.
+2. Try the demo project, paste a link to a design, or choose **Open from this computer**.
+3. For your own project, pick the folder containing the `.kicad_pro`, `.kicad_pcb` and `.kicad_sch` files. You can also drop the folder or a ZIP onto the viewer.
 
-To use it offline, open [index.html on the `gh-pages` branch](https://github.com/SainsburyWellcomeCentre/KiViewer/blob/gh-pages/index.html), download the raw file and double-click the saved copy. That one file contains the complete viewer, so you can copy it to another computer.
+To use KiViewer offline, open [index.html on the `gh-pages` branch](https://github.com/SainsburyWellcomeCentre/KiViewer/blob/gh-pages/index.html), download the raw file and double-click the saved copy. That one file contains the complete viewer, so you can copy it to another computer.
 
-## Develop and rebuild
+## Explore a project
 
-Use Node 22 LTS and npm.
+### All views
 
-```sh
-npm ci
-npm run dev
-npm test
-npm run build
-```
+- Use the list at the top of the side panel to switch between the board, root schematic and nested sheets. Missing sheets appear as warnings.
+- Click a part, wire or trace to inspect it, or press `/` to search. Switch views to follow the same part or net.
+- Selecting a part lists its properties, such as value, footprint, datasheet and custom fields.
+- Shift-click a layer to isolate it.
 
-Edit the source in `src/`. The `src/index.html` template runs through Vite with `npm run dev`. Run `npm run build` to create the standalone viewer at `dist/index.html`. With Chrome installed, `npm run test:offline` rebuilds and tests that file with networking disabled.
+| Action                      | Control                    |
+| --------------------------- | -------------------------- |
+| Pan and zoom in 2D          | Drag, then scroll or pinch |
+| Fit to screen               | `F`                        |
+| Flip the board              | `B`                        |
+| Toggle the grid             | `G`                        |
+| Measure between two points  | `M`                        |
+| Clear the selection or tool | `Esc`                      |
+| Switch millimetres and mils | Units button in the footer |
 
-Every push to `main` runs the unit tests, builds the viewer and publishes it to the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand.
+### Schematic
 
-To exercise a local KiCad project in Chrome, run `npm run test:project -- "path/to/project-folder"` after building. The test checks wire selection on each sheet and follows matching nets to the PCB and back. Set `KICAD_TEST_PROJECT` or save the folder path in the ignored `.sites-runtime/test-project.txt` to use it by default.
+- Click a sheet block to highlight it. Double-click it to open the sheet. **Parent sheet** takes you back.
+- Click a wire or junction to highlight its net. Use **Connected sheets** to follow it through the design, or **PCB** to see the matching copper.
+- Where wires cross without a junction, click to either side of the crossing to choose one.
+- Blue X marks are intentionally unconnected pins. Hide them with **No-connect flags** in Layers.
+
+### 3D view
+
+Drag to orbit, or use the hand tool to pan. The viewer loads STEP and VRML models from your project folder or ZIP, and those embedded in the board. If some are missing, a panel offers two ways to find them:
+
+- **Choose model folder** reads your own model library from this computer.
+- **Download KiCad's models** fetches standard parts from KiCad's library on gitlab.com. It requests model files by name and does not send your design.
+
+### Bill of materials
+
+Filter and group the rows, export them to CSV, or click a reference to locate the component.
+
+### Files and limits
+
+- KiViewer supports KiCad 6 and later.
+- A `.kicad_pro` file holds only settings, so open its folder or a ZIP of it. Keep relative paths intact when zipping. Use a ZIP if your browser has no folder picker.
+- To open a single board or schematic, choose **Open project → Open files**.
+- You can open up to 100 MB of design files or ZIPs, with up to 60 MB of design data after extraction. 3D models in a folder do not count.
+- Reloading the page clears the project, or downloads it again if you opened it from a URL.
 
 ## Open a design from a URL
 
@@ -35,12 +65,12 @@ Paste a link into the prompt shown when the viewer starts, or add `?url=` and a 
 https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/you/your-board/blob/main/hardware/board.kicad_pro
 ```
 
-| Link to | What opens |
-| --- | --- |
+| Link to      | What opens                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------ |
 | `.kicad_pro` | The board and root schematic with the same name in the same folder, plus all nested sheets |
-| `.kicad_sch` | That schematic and its nested sheets |
-| `.kicad_pcb` | That board only |
-| `.zip` | The zipped project |
+| `.kicad_sch` | That schematic and its nested sheets                                                       |
+| `.kicad_pcb` | That board only                                                                            |
+| `.zip`       | The zipped project                                                                         |
 
 - Repeat the parameter to open several files together: `?url=<board link>&url=<schematic link>`.
 - GitHub file page links work for public repositories. Links to a repository, folder or release download do not.
@@ -48,19 +78,15 @@ https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/you/y
 - A relative link such as `?url=designs/board.zip` is resolved against the viewer's address.
 - On any other site, the host must allow cross-origin downloads by sending an [`Access-Control-Allow-Origin`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin) header. Files on the same site as the viewer need no extra setup.
 
-The browser downloads the design directly from its host. The size limits in [Inspect a project](#inspect-a-project) apply.
+The browser downloads the design directly from its host. The [size limits](#files-and-limits) apply.
 
 ## Embed KiViewer on your website
 
-KiViewer runs inside an iframe. Each visitor starts with a prompt to open a design from a URL or try the Orbit-F4 demo. They can also use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. To skip the prompt and start with your own design, add its link to the iframe address as described in [Open a design from a URL](#open-a-design-from-a-url).
-
-1. Download the standalone `index.html` as described in [Open the viewer](#open-the-viewer), or run `npm run build` and use `dist/index.html`.
-2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
-3. Paste this HTML into your page and replace `https://viewer.example.com/` with your viewer URL.
+Paste this HTML into your page. Visitors start with a prompt to open a design or try the demo. Files they open stay in their browser.
 
 ```html
 <iframe
-  src="https://viewer.example.com/"
+  src="https://sainsburywellcomecentre.github.io/KiViewer/"
   title="Interactive KiCad viewer"
   style="display: block; width: 100%; height: 80vh; min-height: 480px; border: 0"
   loading="lazy"
@@ -68,38 +94,51 @@ KiViewer runs inside an iframe. Each visitor starts with a prompt to open a desi
 ></iframe>
 ```
 
-**Hosting under a subdirectory.** Copy `index.html` to `/KiViewer/index.html` on your website and use `src="/KiViewer/index.html"` in the iframe.
+**Starting with your own design.** Add its link to the `src` address, as described in [Open a design from a URL](#open-a-design-from-a-url).
 
-**Testing locally.** Run `npm run dev` and use the local URL printed by Vite as the iframe source on a local HTTP test page. Open the page and check that you can switch from PCB to Schematic and open a file.
+**Hosting your own copy.** Download `index.html` as described in [Get started](#get-started), or [build it](#develop). Publish it on a static HTTPS host and use its address as the iframe `src`. For example, copy it to `/KiViewer/index.html` on your website and use `src="/KiViewer/index.html"`.
 
 **If the frame is blank**, open its URL directly to check access and asset paths. If the browser console reports a framing policy error, check that the parent page's [`frame-src`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-src) allows the viewer and that the viewer host's [`frame-ancestors`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors) and [`X-Frame-Options`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options) allow the parent site.
 
-## Inspect a project
-
-1. Click **Open project → Choose project folder** and select the folder containing the `.kicad_pro`, `.kicad_pcb` and `.kicad_sch` files. You can also drop the folder onto the viewer or choose **Open project ZIP**. If several projects are present, choose the one to inspect.
-2. Open the project menu at the upper left to switch between the board, root schematic and nested sheets. Missing sheets appear as warnings. Keep relative paths intact when zipping a project.
-3. To open a board or schematic separately, select **Open project → Open files**.
-
-A `.kicad_pro` file stores settings. The browser needs the containing folder or ZIP to read the design files alongside it. Folders without a project file also work. If your browser lacks a folder picker, use a ZIP.
-
-KiViewer supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project, or downloads it again if it was opened from a URL.
-
-- In Select mode, click a sheet block to highlight it and its row in the Sheets tab. Click empty space or press `Esc` to clear the highlight. Double-click the block to enter the subsheet. **Parent sheet** restores the previous view. On sheets containing only sheet blocks, the **Sheets** tab also lists their names.
-- Blue X marks identify intentionally unconnected pins. Toggle **No-connect flags** in Layers to hide them. A diagonal bus entry selects its individual wire.
-- In Schematic, click a wire or junction to highlight its net. Use **Connected sheets** to follow it through the design, or **PCB** to see the matching copper. Wires without a board match remain selectable on the schematic. At a crossing without a junction, click either side of the intersection to choose a wire.
-- Click a part or trace, or press `/` to search. Switch views to follow matching references and nets. The project menu lists other sheets.
-- Drag to pan, scroll or pinch to zoom in 2D, and press `F` to fit. Shift-click a layer to isolate it. Use `B` to flip the board and `G` to toggle the grid.
-- Press `M` and pick two points for a free measurement. Use the footer to switch between millimetres and mils. Escape clears the current tool or selection.
-- Drag to orbit in 3D. Use the hand tool to pan.
-- Filter and group the BOM, export the displayed rows to CSV, or click a reference to locate the component.
-
 ## Scope and accuracy
 
-The included sample is for UI exploration only. Its routing and pin diagram are illustrative. The renderer reads a subset of KiCad S-expressions. Custom pads, typography, zones, unusual outlines, complex schematic symbols, repeated hierarchical sheets and hidden pins can differ from KiCad. Measurements are free point-to-point distances without feature snapping. Layer visibility and dimensions reflect the geometry available to the viewer. The BOM is derived from the board footprints, or the loaded schematic sheets if there is no board. It does not apply assembly variants or procurement rules.
+KiViewer is for viewing. Check manufacturing, assembly and clearance decisions in KiCad.
 
-Component matching uses reference designators. Net matching uses labels, power symbols, junctions, pins and wire endpoints. When both files include symbol IDs, mismatched IDs prevent linking by reference alone. Ambiguous hierarchical names may remain separate. 3D bodies are estimated from footprint geometry, with no STEP or VRML model loading. Check manufacturing, assembly and clearance decisions in KiCad.
+- **Schematics** follow KiCad's plotted geometry and the project's drawing settings, including a custom `.kicad_wks` page frame in the project folder. Colours stay in the viewer's dark theme.
+- **Differences from KiCad** can appear in text using other installed fonts, embedded images, custom colours, and part references on sheets used more than once. On boards, custom pads, zones and unusual outlines can differ.
+- **3D parts** without a model file are simple shapes estimated from the footprint. As in KiCad, footprints that name no model are left out, unless the whole board has none. Half holes on the board edge are painted, not cut.
+- **Links between views** match parts by reference and nets by name and connection. Parts whose symbol IDs disagree are not linked, and ambiguous names in nested sheets may stay separate.
+- **Measurements** are free point-to-point distances that do not snap to features.
+- **The BOM** comes from the board, or from the loaded sheets if there is no board. It does not apply assembly variants or procurement rules.
+- **The demo project** is illustrative only.
 
-There is no project storage, cloud link sharing, commenting or Gerber review service.
+KiViewer does not store projects, host shared links, support comments or review Gerber files.
+
+## Develop
+
+KiViewer is built with React, Canvas 2D and Three.js. Use Node 22 LTS and npm.
+
+| Command                | What it does                                                     |
+| ---------------------- | ---------------------------------------------------------------- |
+| `npm ci`               | Install the dependencies                                         |
+| `npm run dev`          | Serve the viewer from `src/` while you edit                      |
+| `npm test`             | Run the unit tests                                               |
+| `npm run build`        | Create the standalone viewer at `dist/index.html`                |
+| `npm run test:offline` | Rebuild, then test that file in Chrome with networking disabled  |
+| `npm run test:project` | Test the built viewer in Chrome with a KiCad project of your own |
+
+For the last one, pass the folder with `npm run test:project -- "path/to/project-folder"`. To set a default, use the `KICAD_TEST_PROJECT` variable or save the path in the ignored `.sites-runtime/test-project.txt`.
+
+Every push to `main` tests, builds and publishes the live viewer through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand.
+
+## Licence
+
+KiViewer is released under the [BSD 3-Clause licence](LICENSE). It includes:
+
+- [occt-import-js](https://github.com/kovacsv/occt-import-js), a build of Open CASCADE Technology that reads STEP files, under LGPL 2.1. Its WebAssembly file is embedded unmodified. To use another version, change the package and run `npm run build`.
+- The [Newstroke](https://vovanium.ru/sledy/newstroke/en) font for schematic and board text, under CC0.
+
+The licences of the bundled npm packages are at the end of the built page.
 
 ## Contact
 

@@ -119,15 +119,16 @@ test("selects only one project from a ZIP and reports missing sheets", () => {
   );
 });
 
-test("folder selection skips unrelated assets and drops drain every directory batch", async () => {
+test("folder selection keeps designs and 3D models and drops drain every directory batch", async () => {
   const sel = selectedFiles([
     { name: "3d.step", webkitRelativePath: "folder/3d.step" },
+    { name: "photo.png", webkitRelativePath: "folder/photo.png" },
     { name: "backup.zip", webkitRelativePath: "folder/backup.zip" },
     { name: "test.kicad_sch", webkitRelativePath: "folder/test.kicad_sch" },
   ]);
   assert.deepEqual(
     sel.map((f) => f.name),
-    ["folder/test.kicad_sch"],
+    ["folder/3d.step", "folder/test.kicad_sch"],
   );
   const child = (name) => ({
     name,

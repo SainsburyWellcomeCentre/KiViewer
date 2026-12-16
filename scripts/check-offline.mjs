@@ -48,7 +48,10 @@ try {
     buffer: Buffer.from(zip),
   });
   await page.getByText("Offline.kicad_pro", { exact: true }).click();
-  await page.getByText("Offline", { exact: true }).waitFor();
+  await page
+    .locator(".project")
+    .getByText("Offline", { exact: true })
+    .waitFor();
   assert.match(await page.locator("footer").innerText(), /10 .* 5 mm/);
   console.log("Offline ZIP import passed");
   await page.locator('input[aria-label="KiCad files"]').setInputFiles({

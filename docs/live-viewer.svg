@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64" viewBox="0 0 320 64" role="img" aria-label="Open the live viewer">
+  <rect x="1" y="1" width="318" height="62" rx="12" fill="#0f7a5a" stroke="#0a5c43" stroke-width="2"/>
+  <path d="M34 20v24l20-12z" fill="#fff"/>
+  <text x="70" y="40" fill="#fff" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" textLength="214" lengthAdjust="spacingAndGlyphs">Open the live viewer</text>
+</svg>

@@ -71,11 +71,9 @@ try {
       if (linked) mapped++;
       samples.push({ q, wire, linked });
     }
-    if (!(await page.locator(".files").count()))
-      await page.locator("button.project").click();
     await page
-      .locator(".files")
-      .getByText(sheet.displayPath, { exact: true })
+      .locator(".sheets")
+      .getByTitle(sheet.displayPath, { exact: true })
       .click();
     const canvas = page.locator('canvas[aria-label="Schematic canvas"]');
     await canvas.waitFor();
@@ -131,12 +129,12 @@ try {
       });
       await parent.waitFor();
       assert.equal(
-        await page.locator("button.project").innerText(),
+        await page.locator(".project").innerText(),
         target.name.replace(/\.kicad_sch$/i, ""),
       );
       await parent.click();
       assert.equal(
-        await page.locator("button.project").innerText(),
+        await page.locator(".project").innerText(),
         sheet.name.replace(/\.kicad_sch$/i, ""),
       );
       assert.ok(
@@ -216,6 +214,20 @@ try {
       checked.size,
       "net clicks",
     );
+  }
+  // Clicking a symbol shows the fields stored in the design.
+  const owner = sheets.find((d) => d.parts.length);
+  if (owner) {
+    const part = owner.parts[0];
+    await page
+      .locator(".sheets")
+      .getByTitle(owner.displayPath, { exact: true })
+      .click();
+    await page.locator(".finder input").fill(part.ref);
+    await page.keyboard.press("Enter");
+    const shown = page.locator(".properties");
+    await shown.waitFor();
+    assert.ok((await shown.locator("dt").count()) > 0);
   }
   assert.ok(clicks > 0);
   assert.deepEqual(errors, []);

@@ -1,4 +1,4 @@
-import { projectEntries, openProject } from "./kicad.js";
+import { archivedModels, projectEntries, openProject } from "./kicad.js";
 
 let source;
 onmessage = ({ data }) => {
@@ -10,7 +10,8 @@ onmessage = ({ data }) => {
         return;
       }
     }
-    postMessage(openProject(source, data.project));
+    const opened = openProject(source, data.project);
+    postMessage({ ...opened, models: archivedModels(source, opened.docs) });
   } catch (e) {
     postMessage({ error: e.message });
   }

@@ -10,6 +10,7 @@ import {
   Microchip,
   Waypoints,
   Workflow,
+  CircuitBoard,
   Focus,
   Download,
 } from "lucide-react";
@@ -231,9 +232,54 @@ function LayerPanel({ doc, hidden, setHidden }) {
     </>
   );
 }
+// Name sheets as their parent does, so they match the blocks on the drawing.
+function sheetName(doc, docs) {
+  for (const d of docs) {
+    const block = d.blocks?.find((b) => b.target && b.target === doc.path);
+    if (block) return block.title;
+  }
+  return doc.name.replace(/\.kicad_(pcb|sch)$/i, "");
+}
+function Sheets({ doc, docs, switchDoc, selection, warnings, projectName }) {
+  const marked = selection?.type === "sheet" && selection.block.target;
+  return (
+    <div className="sheets">
+      <Group title={projectName || "Project"}>
+        {docs.map((d, i) => (
+          <button
+            key={i}
+            className={
+              "result" +
+              (d === doc ? " picked" : "") +
+              (marked && d.path === marked ? " marked" : "")
+            }
+            aria-current={d === doc ? "page" : undefined}
+            title={d.displayPath || d.name}
+            style={{ paddingLeft: 10 + Math.min(5, d.depth || 0) * 14 }}
+            onClick={() => switchDoc(d)}
+          >
+            {d.schematic ? <Workflow /> : <CircuitBoard />}
+            <strong>{sheetName(d, docs)}</strong>
+            {!d.schematic && <small>PCB</small>}
+          </button>
+        ))}
+        {warnings.length > 0 && (
+          <div className="warnings">
+            {warnings.map((w, i) => (
+              <p key={i}>{w}</p>
+            ))}
+          </div>
+        )}
+      </Group>
+    </div>
+  );
+}
 export function Sidebar({
   doc,
-  onEnterSheet,
+  docs,
+  switchDoc,
+  warnings,
+  projectName,
   hidden,
   setHidden,
   choose,
@@ -244,18 +290,13 @@ export function Sidebar({
 }) {
   let [q, change] = useState("");
   useEffect(() => change(""), [tab, doc]);
-  const sheetsOnly =
-    doc.schematic && !doc.parts.length && doc.blocks?.length > 0;
-  const isSheets = tab === "Components" && sheetsOnly;
-  const heading = isSheets ? "Sheets" : tab;
   let parts = tab === "Components",
-    list = isSheets
-      ? doc.blocks.filter((b) => matches(b.title, q) || matches(b.file, q))
-      : parts
-        ? partsFor(doc.parts, q)
-        : doc.nets.filter((n) => matches(n, q));
+    list = parts
+      ? partsFor(doc.parts, q)
+      : doc.nets.filter((n) => matches(n, q));
   return (
     <aside>
+      <Sheets {...{ doc, docs, switchDoc, selection, warnings, projectName }} />
       <div className="tabs">
         {["Layers", "Components", "Nets"].map((t) => (
           <button
@@ -263,7 +304,7 @@ export function Sidebar({
             className={tab === t ? "tab active" : "tab"}
             onClick={() => setTab(t)}
           >
-            {sheetsOnly && t === "Components" ? "Sheets" : t}
+            {t}
           </button>
         ))}
         <Icon
@@ -281,39 +322,47 @@ export function Sidebar({
             <Filter
               value={q}
               onChange={change}
-              hint={"Filter " + heading.toLowerCase()}
+              hint={"Filter " + tab.toLowerCase()}
             />
             <h4>
-              {list.length} {heading}
+              {list.length} {tab}
             </h4>
-            {list.map((p, i) =>
-              isSheets ? (
-                <button
-                  key={i}
-                  className={
-                    selection?.block === p ? "result picked" : "result"
-                  }
-                  aria-current={selection?.block === p ? "true" : undefined}
-                  onClick={() => onEnterSheet(p)}
-                  title={p.file}
-                >
-                  <Workflow />
-                  <strong>{p.title}</strong>
-                </button>
-              ) : (
-                <Result
-                  part={parts ? p : null}
-                  net={parts ? null : p}
-                  key={i}
-                  selected={selection?.key}
-                  choose={choose}
-                />
-              ),
-            )}
+            {list.map((p, i) => (
+              <Result
+                part={parts ? p : null}
+                net={parts ? null : p}
+                key={i}
+                selected={selection?.key}
+                choose={choose}
+              />
+            ))}
           </div>
         )}
       </div>
     </aside>
+  );
+}
+function Properties({ part }) {
+  const list = part.properties || [["Footprint", part.footprint]];
+  return (
+    <dl className="properties">
+      {list
+        .filter(([name, value]) => value && !/^(Reference|Value)$/.test(name))
+        .map(([name, value]) => (
+          <React.Fragment key={name}>
+            <dt>{name}</dt>
+            <dd>
+              {/^https?:\/\//i.test(value) ? (
+                <a href={value} target="_blank" rel="noopener noreferrer">
+                  {value}
+                </a>
+              ) : (
+                value
+              )}
+            </dd>
+          </React.Fragment>
+        ))}
+    </dl>
   );
 }
 export function Inspector({
@@ -360,10 +409,10 @@ export function Inspector({
       {part && (
         <>
           <h3>{part.value}</h3>
-          <p>{part.footprint}</p>
           <p>
             {part.side} · {source.pads.length} pins
           </p>
+          <Properties part={part} />
         </>
       )}
       {noBoardNet && <p>No matching PCB net</p>}

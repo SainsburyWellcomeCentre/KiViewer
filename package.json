@@ -13,7 +13,9 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",
     "fflate": "^0.8.4",
+    "fzstd": "0.1.1",
     "lucide-react": "0.468.0",
+    "occt-import-js": "0.0.23",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "0.171.0"

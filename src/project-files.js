@@ -2,6 +2,9 @@
 export const isProject = (name) => /\.kicad_pro$/i.test(name);
 export const isArchive = (name) => /\.zip$/i.test(name);
 export const isDesign = (name) => /\.kicad_(sch|pcb|pro)$/i.test(name);
+export const isDrawingSheet = (name) => /\.kicad_wks$/i.test(name);
+export const isModel = (name) =>
+  /\.(step|stp|wrl)(\.gz)?$|\.(stpz|wrz)$/i.test(name);
 export const stem = (name) => name.replace(/\.kicad_(pcb|sch|pro)$/i, "");
 export const leaf = (path) => path.split("/").at(-1);
 export function ignored(path) {
@@ -27,7 +30,10 @@ export function selectedFiles(files) {
   })).filter(
     ({ name, file }) =>
       !ignored(name) &&
-      (isDesign(name) || (!file.webkitRelativePath && isArchive(name))),
+      (isDesign(name) ||
+        isModel(name) ||
+        isDrawingSheet(name) ||
+        (!file.webkitRelativePath && isArchive(name))),
   );
 }
 
@@ -43,7 +49,12 @@ export async function droppedFiles(transfer) {
     const name = parent + entry.name;
     if (ignored(name)) return;
     if (entry.isFile) {
-      if (isDesign(name) || (!parent && isArchive(name))) {
+      if (
+        isDesign(name) ||
+        isModel(name) ||
+        isDrawingSheet(name) ||
+        (!parent && isArchive(name))
+      ) {
         const file = await new Promise((resolve, reject) =>
           entry.file(resolve, reject),
         );

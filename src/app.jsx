@@ -27,14 +27,14 @@ import {
   X,
   FlipHorizontal2,
   Rotate3d,
-  RefreshCcw,
   SquareDashed,
   Microchip,
   Waypoints,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
-import { selectedFiles, droppedFiles } from "./project-files.js";
+import { isModel, selectedFiles, droppedFiles } from "./project-files.js";
+import { addModelFolder, setProjectModels } from "./part-models.js";
 import { linkedUrls, linkedFiles } from "./linked-files.js";
 import ImportWorker from "./import-worker.js?worker&inline";
 import logo from "./mark.svg?inline";
@@ -119,8 +119,6 @@ function App() {
     mode3 = view === "3D",
     bom = view === "BOM",
     layout = view === "PCB";
-  const sheets = docs.filter((d) => d.schematic).length,
-    boards = docs.length - sheets;
   const can = (v) => !!(v === "Schematic" ? sch : v === "BOM" ? doc : board);
   const chooseTool = (t) => {
     setTool(t);
@@ -291,6 +289,8 @@ function App() {
     setBusy(true);
     const worker = new ImportWorker();
     loader.current = worker;
+    let models = [],
+      links = new Map();
     const end = (err) => {
       if (loader.current !== worker) return;
       cancelImport();
@@ -311,8 +311,16 @@ function App() {
       if (data.docs) {
         setProjectName(data.project);
         setWarnings(data.warnings);
+        setProjectModels([
+          ...models,
+          ...data.models.map(({ name, bytes }) => ({
+            name,
+            file: new Blob([bytes]),
+          })),
+        ]);
+        for (const d of data.docs) d.url = links.get(d.path);
         switchDoc(data.docs[0], data.docs);
-        if (data.warnings.length) open("project");
+        if (data.warnings.length) setSide(true);
       }
     };
     worker.onerror = () =>
@@ -320,8 +328,17 @@ function App() {
         "Could not read this project. Check the files or try a smaller folder.",
       );
     try {
-      const files = await selection;
+      const all = await selection;
       if (loader.current !== worker) return;
+      models = all.filter((f) => isModel(f.name));
+      const files = all.filter((f) => !isModel(f.name));
+      if (models.length && !files.length && doc) {
+        // A folder of 3D models belongs to the open board.
+        addModelFolder(models);
+        end();
+        return;
+      }
+      links = new Map(files.map((f) => [f.name, f.url]));
       if (files.reduce((sum, f) => sum + f.file.size, 0) > 100 * 1024 * 1024)
         throw Error("Choose up to 100 MB of KiCad files or ZIP archives.");
       const entries = await Promise.all(
@@ -421,50 +438,9 @@ function App() {
           </div>
           <div className="divider" />
           {doc && (
-            <button
-              className="project"
-              onClick={() => open("project")}
-              title="Project files"
-            >
+            <div className="project" title={doc.displayPath || doc.name}>
               <span>{doc.name.replace(/\.kicad_(pcb|sch)$/i, "")}</span>
               {docs === examples && <small>Demo</small>}
-              <ChevronDown />
-            </button>
-          )}
-          {menu === "project" && (
-            <div className="menu files">
-              <h4>{projectName || "Project files"}</h4>
-              {docs !== examples && (
-                <p className="project-summary">
-                  {boards} {boards === 1 ? "board" : "boards"} · {sheets}{" "}
-                  {sheets === 1 ? "schematic sheet" : "schematic sheets"}
-                </p>
-              )}
-              {warnings.length > 0 && (
-                <div className="warnings">
-                  {warnings.map((w, i) => (
-                    <p key={i}>{w}</p>
-                  ))}
-                </div>
-              )}
-              {docs.map((d, i) => (
-                <button
-                  key={i}
-                  title={d.path || d.name}
-                  style={{ paddingLeft: 10 + Math.min(5, d.depth || 0) * 13 }}
-                  onClick={() => switchDoc(d)}
-                >
-                  {d.schematic ? <Workflow /> : <CircuitBoard />}
-                  <span>{d.displayPath || d.name}</span>
-                  {doc === d && <Check />}
-                </button>
-              ))}
-              {docs !== examples && (
-                <button onClick={showDemo}>
-                  <RefreshCcw />
-                  Load demo project
-                </button>
-              )}
             </div>
           )}
         </div>
@@ -548,8 +524,8 @@ function App() {
           <>
             {sidebar && (
               <Sidebar
-                onEnterSheet={enterSheet}
                 {...{ doc, choose, selection, hidden, setHidden, tab, setTab }}
+                {...{ docs, switchDoc, warnings, projectName }}
                 close={() => setSide(false)}
               />
             )}
@@ -870,6 +846,15 @@ function App() {
                   <small>Choose individual boards or schematics</small>
                 </span>
               </button>
+              {doc && docs !== examples && (
+                <button className="import-option" onClick={showDemo}>
+                  <CircuitBoard />
+                  <span>
+                    Try demo project
+                    <small>Explore the viewer with a sample board</small>
+                  </span>
+                </button>
+              )}
               <p className="privacy">
                 <ShieldCheck />
                 Files stay in this browser tab.
@@ -893,7 +878,7 @@ function App() {
           </h2>
           <p>
             Choose the folder containing your .kicad_pro file, or drop the
-            folder or a project ZIP here. Use the project menu to switch sheets.
+            folder or a project ZIP here. Use the side panel to switch sheets.
             KiCad 6+ files are supported.
           </p>
           <p className="privacy">
@@ -910,8 +895,10 @@ function App() {
                 board.
               </p>
               <p>
-                3D bodies are estimates from footprints. The demo illustrates
-                connections and is for viewing only.
+                The 3D view uses the STEP and VRML models in your project folder
+                or ZIP, and those stored in the board. Add your model library
+                there to show more parts. Parts without a model are simple
+                shapes. The demo is for viewing only.
               </p>
               <h4>Keyboard shortcuts</h4>
               <div className="keys">

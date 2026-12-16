@@ -1,6 +1,7 @@
 import {
   isArchive,
   isDesign,
+  isDrawingSheet,
   isProject,
   leaf,
   normalize,
@@ -54,7 +55,7 @@ function pathOf(url) {
 
 // Download links often have no useful extension, so fall back to the content.
 function named(path, bytes) {
-  if (isDesign(path) || isArchive(path)) return path;
+  if (isDesign(path) || isArchive(path) || isDrawingSheet(path)) return path;
   const head = new TextDecoder().decode(bytes.subarray(0, 200)).trimStart();
   if (head.startsWith("PK")) return path + ".zip";
   const type = head.match(/^\(kicad_(?:pcb|sch)\b/);
@@ -62,6 +63,17 @@ function named(path, bytes) {
   throw Error(
     leaf(path) + " is not a KiCad design. Link to a " + ACCEPTED + ".",
   );
+}
+
+// A custom page border stored with the project.
+function borderFile(source) {
+  try {
+    const path = JSON.parse(source).schematic.page_layout_descr_file;
+    const file = path.replace(/^\$\{KIPRJMOD\}\//, "").replaceAll("\\", "/");
+    return isDrawingSheet(file) && !/[:$]|^\//.test(file) ? file : "";
+  } catch {
+    return "";
+  }
 }
 
 function sheetFiles(source) {
@@ -134,9 +146,12 @@ export async function linkedFiles(links, base, get = fetch) {
     const { name, url, root, bytes } = entry;
     if (isProject(name)) {
       const project = leaf(pathOf(url)).replace(/\.kicad_pro$/i, "");
+      const files = [".kicad_pcb", ".kicad_sch"].map((ext) => project + ext);
+      const border = borderFile(new TextDecoder().decode(bytes));
+      if (border) files.push(border);
       await Promise.all(
-        [".kicad_pcb", ".kicad_sch"].map(async (ext) =>
-          follow(await download(beside(url, project + ext), root, true)),
+        files.map(async (file) =>
+          follow(await download(beside(url, file), root, true)),
         ),
       );
     } else if (/\.kicad_sch$/i.test(name)) {
@@ -170,8 +185,9 @@ export async function linkedFiles(links, base, get = fetch) {
     folders.every((f) => shared < f.length && f[shared] === folders[0][shared])
   )
     shared++;
-  return files.map(({ name, file }) => ({
+  return files.map(({ name, file, url }) => ({
     name: name.split("/").slice(shared).join("/"),
     file,
+    url: url.href,
   }));
 }

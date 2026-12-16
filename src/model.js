@@ -10,6 +10,8 @@ export const path = (points, layer, width = 0.15, attrs = {}) => ({
   width,
   ...attrs,
 });
+// Repeat the first point at the end.
+export const closed = (points) => [...points, points[0]];
 export const rect = (x, y, w, h, layer, width, attrs) =>
   path(
     [
@@ -75,8 +77,14 @@ export function sheet(name, schematic = false) {
 export function finish(doc) {
   const edges = doc.items.filter((i) => i.layer === "Edge.Cuts" && i.points);
   doc.box = bounds(edges.length ? edges : doc.items);
+  if (doc.page && !doc.items.length) doc.box = { x: 0, y: 0, w: 0, h: 0 };
   if (!Number.isFinite(doc.box.x + doc.box.y + doc.box.w + doc.box.h))
     throw Error("No displayable geometry in " + doc.name);
+  if (doc.page) {
+    // Show the whole page, and anything placed outside it.
+    const { w, h } = doc.page;
+    doc.box = bounds([doc.box, { x: w / 2, y: h / 2, w, h }]);
+  }
   doc.box.w = Math.max(doc.box.w, 1);
   doc.box.h = Math.max(doc.box.h, 1);
   doc.layers = [...new Set(doc.items.map((i) => i.layer))];
