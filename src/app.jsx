@@ -392,7 +392,7 @@ function App() {
         <div className="left">
           <div className="brand">
             <img src={logo} alt="" />
-            <span>Traceview</span>
+            <span>KiViewer</span>
           </div>
           <div className="divider" />
           <button
@@ -802,7 +802,7 @@ function App() {
             }}
           />
           <h2>
-            {menu === "drop" ? "Drop a project here" : "Traceview for KiCad"}
+            {menu === "drop" ? "Drop a project here" : "KiViewer for KiCad"}
           </h2>
           <p>
             Choose the folder containing your .kicad_pro file, or drop the

@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [
     viteSingleFile(),
     {
-      name: "traceview-portable-copy",
+      name: "KiViewer-portable-copy",
       apply: "build",
       enforce: "post",
       generateBundle(_, bundle) {
