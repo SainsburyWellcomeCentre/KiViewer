@@ -32,21 +32,34 @@ try {
   await page.locator('canvas[aria-label="Schematic canvas"]').waitFor();
   await page.getByRole("button", { name: "BOM", exact: true }).first().click();
   await page.locator("tbody tr").first().waitFor();
+  await page.getByRole("button", { name: "Open project", exact: true }).click();
   const zip = zipSync({
+    "Offline.kicad_pro": strToU8("{}"),
+    "Other.kicad_pro": strToU8("{}"),
+    "Other.kicad_pcb": strToU8("(kicad_pcb)"),
     "Offline.kicad_pcb": strToU8(
       '(kicad_pcb (gr_rect (start 0 0)(end 10 5)(layer "Edge.Cuts")))',
     ),
   });
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Offline.zip",
-      mimeType: "application/zip",
-      buffer: Buffer.from(zip),
-    });
+  await page.locator('input[aria-label="Project ZIP"]').setInputFiles({
+    name: "Offline.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zip),
+  });
+  await page.getByText("Offline.kicad_pro", { exact: true }).click();
   await page.getByText("Offline", { exact: true }).waitFor();
   assert.match(await page.locator("footer").innerText(), /10 .* 5 mm/);
   console.log("Offline ZIP import passed");
+  await page.locator('input[aria-label="KiCad files"]').setInputFiles({
+    name: "Single.kicad_pro",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /Choose the containing folder/ })
+    .waitFor();
+  await page.getByText("Choose project folder").waitFor();
   assert.deepEqual(failures, []);
   assert.ok(readFileSync("index.html").equals(readFileSync("dist/index.html")));
 } finally {

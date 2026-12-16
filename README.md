@@ -4,7 +4,7 @@ A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js
 
 ## Open the viewer
 
-Double-click **index.html** in the top-level folder. It contains the complete viewer and works offline in a modern browser. You can copy just that file to another computer. Choose **Open files** to load your own board, schematic or ZIP. The 3D view needs WebGL 2.
+Double-click **index.html** in the top-level folder. It contains the complete viewer and works offline in a modern browser. You can copy just that file to another computer. Choose **Open project** to load a KiCad folder, ZIP, board or schematic. The 3D view needs WebGL 2.
 
 If you are browsing this repository on GitHub, open [index.html](./index.html), download the raw file and open the saved copy in your browser.
 
@@ -23,7 +23,7 @@ Edit the source in `src/`. The `src/index.html` template runs through Vite with 
 
 ## Embed Traceview on your website
 
-Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open files** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
+Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
 
 1. Use the standalone `index.html` at the repository root or run `npm run build` after editing the source.
 2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
@@ -47,7 +47,13 @@ Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and 
 
 ## Inspect a project
 
-Open modern KiCad 6+ board and schematic files together or drop a ZIP containing them. Use the project menu to switch files or restore Orbit-F4, the illustrative demo. Files are parsed in a dedicated worker. The total input limit is 100 MB and extracted designs are limited to 60 MB. Reloading the tab clears the current project.
+1. Click **Open project → Choose project folder** and select the folder containing the `.kicad_pro`, `.kicad_pcb` and `.kicad_sch` files. You can also drop the folder onto the viewer or choose **Open project ZIP**. If several projects are present, choose the one to inspect.
+2. Open the project menu at the upper left to switch between the board, root schematic and nested sheets. Missing sheets appear as warnings. Keep relative paths intact when zipping a project.
+3. To open a board or schematic separately, select **Open project → Open files**.
+
+A `.kicad_pro` file stores settings. The browser needs the containing folder or ZIP to read the design files alongside it. Folders without a project file also work. If your browser lacks a folder picker, use a ZIP.
+
+Traceview supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project.
 
 - Click a part or trace, or press `/` to search. Switch views to follow matching references and nets. The project menu lists other sheets.
 - Drag to pan, scroll or pinch to zoom in 2D, and press `F` to fit. Shift-click a layer to isolate it. Use `B` to flip the board and `G` to toggle the grid.
@@ -57,7 +63,7 @@ Open modern KiCad 6+ board and schematic files together or drop a ZIP containing
 
 ## Scope and accuracy
 
-The included sample is for UI exploration only. Its routing and pin diagram are illustrative. The renderer reads a subset of KiCad S-expressions. Custom pads, typography, zones, unusual outlines, complex schematic symbols, repeated hierarchical sheets and hidden pins can differ from KiCad. Measurements are free point-to-point distances without feature snapping. Layer visibility and dimensions reflect the geometry available to the viewer. The BOM is derived from the board footprints, or the active sheet if there is no board. It does not apply assembly variants or procurement rules.
+The included sample is for UI exploration only. Its routing and pin diagram are illustrative. The renderer reads a subset of KiCad S-expressions. Custom pads, typography, zones, unusual outlines, complex schematic symbols, repeated hierarchical sheets and hidden pins can differ from KiCad. Measurements are free point-to-point distances without feature snapping. Layer visibility and dimensions reflect the geometry available to the viewer. The BOM is derived from the board footprints, or the loaded schematic sheets if there is no board. It does not apply assembly variants or procurement rules.
 
 Component matching uses reference designators. Named net matching uses explicit names, connected wire endpoints and numbered pin correspondences where available. Ambiguous hierarchical names may remain separate. 3D bodies are estimated from footprint geometry, with no STEP or VRML model loading. Check manufacturing, assembly and clearance decisions in KiCad.
 

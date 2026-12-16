@@ -6,6 +6,8 @@ import {
   TableProperties,
   Workflow,
   FolderOpen,
+  FileArchive,
+  Files,
   CircleHelp,
   ChevronDown,
   Check,
@@ -31,6 +33,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import { selectedFiles, droppedFiles } from "./project-files.js";
 import ImportWorker from "./import-worker.js?worker&inline";
 import logo from "./mark.svg?inline";
 import { sample, diagram } from "./demo";
@@ -79,6 +82,11 @@ function App() {
     [tool, setTool] = useState("select"),
     [measure, setMeasure] = useState([]),
     [unit, setUnit] = useState("mm");
+  const [projects, setProjects] = useState([]),
+    [warnings, setWarnings] = useState([]),
+    [projectName, setProjectName] = useState("");
+  const folder = useRef(),
+    zipPicker = useRef();
   const coords = useRef(),
     inputRef = useRef(),
     picker = useRef(),
@@ -87,6 +95,8 @@ function App() {
     mode3 = view === "3D",
     bom = view === "BOM",
     layout = view === "PCB";
+  const sheets = docs.filter((d) => d.schematic).length,
+    boards = docs.length - sheets;
   const can = (v) => !!(v === "Schematic" ? sch : v === "BOM" ? doc : board);
   const chooseTool = (t) => {
     setTool(t);
@@ -157,14 +167,20 @@ function App() {
     changeView(v, dest, s);
   }
   function switchDoc(d, all = docs) {
+    if (all === examples) {
+      setProjectName("");
+      setWarnings([]);
+    }
     setDocs(all);
     select(null);
     let other = all.filter((x) => x.schematic !== d.schematic);
     let pair =
+      (d.pair && other.find((x) => x.path === d.pair)) ||
       other.find(
         (x) =>
           x.name.replace(/\.[^.]+$/, "") === d.name.replace(/\.[^.]+$/, ""),
-      ) || other[0];
+      ) ||
+      other[0];
     setBoard(d.schematic ? pair : d);
     setSch(d.schematic ? d : pair);
     setTab("Layers");
@@ -189,9 +205,19 @@ function App() {
     }
     setHidden(h);
   }
-  async function load(files) {
-    if (!files?.length) return;
+  function cancelImport() {
     loader.current?.terminate();
+    loader.current = null;
+    setBusy(false);
+    setProjects([]);
+  }
+  function closeMenu() {
+    if (menu === "choose") cancelImport();
+    open("");
+    alert("");
+  }
+  async function load(selection) {
+    cancelImport();
     open("");
     alert("");
     setBusy(true);
@@ -199,36 +225,55 @@ function App() {
     loader.current = worker;
     const end = (err) => {
       if (loader.current !== worker) return;
-      worker.terminate();
-      setBusy(false);
-      if (err) alert(err);
+      cancelImport();
+      if (err) {
+        alert(err);
+        open("import");
+      }
     };
     worker.onmessage = ({ data }) => {
+      if (loader.current !== worker) return;
+      if (data.projects) {
+        setBusy(false);
+        setProjects(data.projects);
+        open("choose");
+        return;
+      }
       end(data.error);
-      if (data.docs)
-        switchDoc(
-          data.docs.find((d) => !d.schematic) || data.docs[0],
-          data.docs,
-        );
+      if (data.docs) {
+        setProjectName(data.project);
+        setWarnings(data.warnings);
+        switchDoc(data.docs[0], data.docs);
+        if (data.warnings.length) open("project");
+      }
     };
     worker.onerror = () =>
-      end("Could not read this project. Try opening a single design file.");
+      end(
+        "Could not read this project. Check the files or try a smaller folder.",
+      );
     try {
-      if ([...files].reduce((sum, f) => sum + f.size, 0) > 100 * 1024 * 1024)
-        throw Error("Choose up to 100 MB of files.");
-      let entries = await Promise.all(
-        [...files].map(async (f) => ({
-          name: f.name,
-          bytes: new Uint8Array(await f.arrayBuffer()),
+      const files = await selection;
+      if (loader.current !== worker) return;
+      if (files.reduce((sum, f) => sum + f.file.size, 0) > 100 * 1024 * 1024)
+        throw Error("Choose up to 100 MB of KiCad files or ZIP archives.");
+      const entries = await Promise.all(
+        files.map(async ({ name, file }) => ({
+          name,
+          bytes: new Uint8Array(await file.arrayBuffer()),
         })),
       );
-      worker.postMessage(
-        entries,
-        entries.map((e) => e.bytes.buffer),
-      );
+      if (loader.current === worker)
+        worker.postMessage(
+          { files: entries },
+          entries.map((e) => e.bytes.buffer),
+        );
     } catch (e) {
       end(e.message);
     }
+  }
+  function picked(e) {
+    if (e.target.files.length) load(selectedFiles(e.target.files));
+    e.target.value = "";
   }
   function expand() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -243,8 +288,7 @@ function App() {
         return;
       const k = e.key.toLowerCase();
       if (k === "escape") {
-        open("");
-        alert("");
+        closeMenu();
         select(null);
         chooseTool("select");
         if (!document.fullscreenElement) setFull(false);
@@ -279,14 +323,18 @@ function App() {
       className={"app " + (full ? "full " : "") + (sidebar ? "panel" : "")}
       onDragOver={(e) => {
         e.preventDefault();
-        if (e.dataTransfer.types.includes("Files")) open("drop");
+        if (e.dataTransfer.types.includes("Files") && menu !== "drop") {
+          if (menu === "choose") cancelImport();
+          alert("");
+          open("drop");
+        }
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget && menu === "drop") open("");
       }}
       onDrop={(e) => {
         e.preventDefault();
-        load(e.dataTransfer.files);
+        load(droppedFiles(e.dataTransfer));
       }}
     >
       <header>
@@ -307,11 +355,29 @@ function App() {
           </button>
           {menu === "project" && (
             <div className="menu files">
-              <h4>Project files</h4>
+              <h4>{projectName || "Project files"}</h4>
+              {docs !== examples && (
+                <p className="project-summary">
+                  {boards} {boards === 1 ? "board" : "boards"} · {sheets}{" "}
+                  {sheets === 1 ? "schematic sheet" : "schematic sheets"}
+                </p>
+              )}
+              {warnings.length > 0 && (
+                <div className="warnings">
+                  {warnings.map((w, i) => (
+                    <p key={i}>{w}</p>
+                  ))}
+                </div>
+              )}
               {docs.map((d, i) => (
-                <button key={i} onClick={() => switchDoc(d)}>
+                <button
+                  key={i}
+                  title={d.path || d.name}
+                  style={{ paddingLeft: 10 + Math.min(5, d.depth || 0) * 13 }}
+                  onClick={() => switchDoc(d)}
+                >
                   {d.schematic ? <Workflow /> : <CircuitBoard />}
-                  {d.name}
+                  <span>{d.displayPath || d.name}</span>
                   {doc === d && <Check />}
                 </button>
               ))}
@@ -350,9 +416,15 @@ function App() {
             onClick={() => open("help")}
           />
           <div className="divider" />
-          <button className="primary" onClick={() => picker.current.click()}>
+          <button
+            className="primary"
+            onClick={() => {
+              alert("");
+              open("import");
+            }}
+          >
             <FolderOpen />
-            Open files
+            Open project
           </button>
         </div>
         <input
@@ -360,16 +432,34 @@ function App() {
           multiple
           hidden
           ref={picker}
-          accept=".kicad_pcb,.kicad_sch,.zip"
-          onChange={(e) => {
-            load(e.target.files);
-            e.target.value = "";
-          }}
+          aria-label="KiCad files"
+          accept=".kicad_pro,.kicad_pcb,.kicad_sch,.zip"
+          onChange={picked}
+        />
+        <input
+          type="file"
+          hidden
+          ref={folder}
+          aria-label="Project folder"
+          webkitdirectory=""
+          multiple
+          onChange={picked}
+        />
+        <input
+          type="file"
+          hidden
+          ref={zipPicker}
+          aria-label="Project ZIP"
+          accept=".zip"
+          onChange={picked}
         />
       </header>
       <main>
         {bom ? (
-          <Bom {...{ doc, selection, select, go, can }} />
+          <Bom
+            {...{ selection, select, go, can }}
+            doc={board || { ...doc, parts: docs.flatMap((d) => d.parts) }}
+          />
         ) : (
           <>
             {sidebar && (
@@ -508,7 +598,7 @@ function App() {
       <footer>
         <span className="ready">
           <i />
-          {busy ? "Reading files…" : "Ready"}
+          {busy ? "Reading project…" : "Ready"}
         </span>
         <div className="divider" />
         <span>
@@ -558,8 +648,84 @@ function App() {
           </div>
         )}
       </footer>
-      {menu && <div className="shade" onClick={() => open("")} />}
-      {(menu === "help" || menu === "drop" || error) && (
+      {menu && <div className="shade" onClick={closeMenu} />}
+      {(menu === "import" || menu === "choose") && (
+        <div
+          role="dialog"
+          aria-label="Open KiCad project"
+          className="dialog menu importer"
+        >
+          <Icon title="Close" icon={X} onClick={closeMenu} />
+          {menu === "choose" ? (
+            <>
+              <h2>Choose a project</h2>
+              <p>Multiple KiCad projects were found.</p>
+              {projects.map((path) => (
+                <button
+                  className="import-option"
+                  key={path}
+                  onClick={() => {
+                    setBusy(true);
+                    open("");
+                    loader.current.postMessage({ project: path });
+                  }}
+                >
+                  <FolderOpen />
+                  <span>{path}</span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <h2>Open KiCad project</h2>
+              {error ? (
+                <p className="warning" role="alert">
+                  {error}
+                </p>
+              ) : (
+                <p>
+                  Drop a project folder or ZIP here, or choose an option below.
+                </p>
+              )}
+              <button
+                className="import-option"
+                onClick={() => folder.current.click()}
+              >
+                <FolderOpen />
+                <span>
+                  Choose project folder
+                  <small>Load the board and schematic sheets together</small>
+                </span>
+              </button>
+              <button
+                className="import-option"
+                onClick={() => zipPicker.current.click()}
+              >
+                <FileArchive />
+                <span>
+                  Open project ZIP
+                  <small>Use a zipped KiCad project directory</small>
+                </span>
+              </button>
+              <button
+                className="import-option"
+                onClick={() => picker.current.click()}
+              >
+                <Files />
+                <span>
+                  Open files
+                  <small>Choose individual boards or schematics</small>
+                </span>
+              </button>
+              <p className="privacy">
+                <ShieldCheck />
+                Files stay in this browser tab.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+      {(menu === "help" || menu === "drop") && (
         <div className={"dialog menu " + menu}>
           <Icon
             title="Close"
@@ -569,48 +735,38 @@ function App() {
               open("");
             }}
           />
-          {error ? (
+          <h2>
+            {menu === "drop" ? "Drop a project here" : "Traceview for KiCad"}
+          </h2>
+          <p>
+            Choose the folder containing your .kicad_pro file, or drop the
+            folder or a project ZIP here. Use the project menu to switch sheets.
+            KiCad 6+ files are supported.
+          </p>
+          <p className="privacy">
+            <ShieldCheck />
+            Files stay in this browser tab.
+          </p>
+          {menu === "help" && (
             <>
-              <h2>Unable to open project</h2>
-              <p>{error}</p>
-            </>
-          ) : (
-            <>
-              <h2>
-                {menu === "drop"
-                  ? "Drop design files here"
-                  : "Traceview for KiCad"}
-              </h2>
               <p>
-                Open or drop .kicad_pcb and .kicad_sch files together, or choose
-                a project ZIP. Use modern KiCad formats (6+).
+                Scroll to zoom and drag to pan. Click a component or track to
+                inspect it across views. Shift-click a layer to isolate it. Drag
+                in 3D to orbit the board.
               </p>
-              <p className="privacy">
-                <ShieldCheck />
-                Files stay in this browser tab.
+              <p>
+                3D bodies are estimates from footprints. The demo illustrates
+                connections and is for viewing only.
               </p>
-              {menu === "help" && (
-                <>
-                  <p>
-                    Scroll to zoom and drag to pan. Click a component or track
-                    to inspect it across views. Shift-click a layer to isolate
-                    it. Drag in 3D to orbit the board.
-                  </p>
-                  <p>
-                    3D bodies are estimates from footprints. The demo
-                    illustrates connections and is for viewing only.
-                  </p>
-                  <h4>Keyboard shortcuts</h4>
-                  <div className="keys">
-                    {shortcuts.map(([label, key]) => (
-                      <div key={key}>
-                        {label}
-                        <kbd>{key}</kbd>
-                      </div>
-                    ))}
+              <h4>Keyboard shortcuts</h4>
+              <div className="keys">
+                {shortcuts.map(([label, key]) => (
+                  <div key={key}>
+                    {label}
+                    <kbd>{key}</kbd>
                   </div>
-                </>
-              )}
+                ))}
+              </div>
             </>
           )}
         </div>

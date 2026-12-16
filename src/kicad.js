@@ -1,4 +1,13 @@
 import {
+  ignored,
+  isProject,
+  isArchive,
+  isDesign,
+  normalize,
+  stem,
+  leaf,
+} from "./project-files.js";
+import {
   sheet,
   finish,
   pad,
@@ -265,6 +274,11 @@ function pcb(root, name) {
 function schematic(root, name) {
   const doc = sheet(name, true),
     items = doc.items;
+  doc.children = all(root, "sheet")
+    .map(
+      (n) => all(n, "property").find((p) => /^sheet\s*file$/i.test(p[1]))?.[2],
+    )
+    .filter(Boolean);
   const lib = new Map(
     all(get(root, "lib_symbols"), "symbol").map((s) => [s[1], s]),
   );
@@ -471,43 +485,163 @@ function linkNets(schematic, board) {
   }
   finish(schematic);
 }
-export function loadFiles(files) {
-  let docs = [],
-    total = 0;
+export function projectEntries(files) {
+  const entries = new Map();
+  let total = 0;
   function accept(name, size) {
-    if (
-      !/\.(kicad_pcb|kicad_sch)$/i.test(name) ||
-      name.includes("__MACOSX") ||
-      name.includes("~$")
-    )
-      return false;
+    if (!isDesign(name) || ignored(name) || !normalize(name)) return false;
     total += size;
     if (total > 60 * 1024 * 1024)
-      throw Error("Open fewer files at a time (60 MB limit).");
+      throw Error(
+        "KiCad design files exceed 60 MB. Choose a smaller project folder.",
+      );
     return true;
   }
-  function load(name, bytes) {
-    docs.push(readDesign(strFromU8(bytes), name.split("/").at(-1)));
+  function add(name, bytes) {
+    const path = normalize(name);
+    if (entries.has(path))
+      throw Error(
+        "Duplicate project path " +
+          path +
+          ". Open one folder or ZIP at a time.",
+      );
+    entries.set(path, bytes);
   }
-  for (let { name, bytes } of files) {
-    if (/\.zip$/i.test(name)) {
-      let entries = unzipSync(bytes, {
+  for (const { name, bytes } of files) {
+    if (isArchive(name)) {
+      const selected = unzipSync(bytes, {
         filter: (f) => accept(f.name, f.originalSize),
       });
-      for (let [n, b] of Object.entries(entries)) load(n, b);
-    } else if (accept(name, bytes.length)) load(name, bytes);
+      for (const [path, content] of Object.entries(selected))
+        add(path, content);
+    } else if (accept(name, bytes.length)) add(name, bytes);
+  }
+  const projects = [...entries.keys()].filter(isProject).sort();
+  if (entries.size === projects.length)
+    throw Error(
+      projects.length
+        ? "A .kicad_pro file contains project settings. Choose the containing folder or a ZIP with the board and schematic files."
+        : "No KiCad designs found. Choose a folder or ZIP containing .kicad_pcb or .kicad_sch files.",
+    );
+  return { entries, projects };
+}
+
+export function openProject({ entries, projects }, project = projects[0]) {
+  const docs = [],
+    warnings = [],
+    seen = new Set();
+  const paths = [...entries.keys()].filter((n) => !isProject(n));
+  const lower = new Map(paths.map((p) => [p.toLowerCase(), p]));
+  const lookup = (p) => (entries.has(p) ? p : lower.get(p.toLowerCase()));
+  const directory = (p) => p.slice(0, p.lastIndexOf("/") + 1);
+  const root = project ? stem(project) : "";
+  const projectDir = directory(root);
+  const label = leaf(root);
+  const variables = new Map();
+  if (project) {
+    if (!projects.includes(project))
+      throw Error("Select a project from this folder.");
+    try {
+      const config = JSON.parse(
+        strFromU8(entries.get(project)).replace(/^\uFEFF/, ""),
+      );
+      for (const [key, value] of Object.entries(config.text_variables || {}))
+        if (typeof value === "string") variables.set(key, value);
+    } catch {
+      warnings.push("Could not read settings from " + leaf(project) + ".");
+    }
+    variables.set("PROJECTNAME", label);
+  }
+  function expand(s) {
+    return s.replace(
+      /\$\{([^}]+)\}/g,
+      (match, key) => variables.get(key) ?? match,
+    );
+  }
+  function visit(path, depth = 0) {
+    if (!path || seen.has(path)) return;
+    seen.add(path);
+    let doc;
+    try {
+      doc = readDesign(strFromU8(entries.get(path)), leaf(path));
+    } catch (e) {
+      warnings.push(path + " — " + e.message);
+      return;
+    }
+    doc.path = path;
+    doc.depth = depth;
+    doc.displayPath = path.startsWith(projectDir)
+      ? path.slice(projectDir.length)
+      : path;
+    if (variables.size) {
+      for (let i of doc.items) if (i.str) i.str = expand(i.str);
+      for (let part of doc.parts)
+        if (part.value) part.value = expand(part.value);
+    }
+    docs.push(doc);
+    for (const file of doc.children || []) {
+      let child = expand(file).replaceAll("\\", "/");
+      const prefix = "${KIPRJMOD}/";
+      const fromRoot = child.startsWith(prefix);
+      if (fromRoot) child = child.slice(prefix.length);
+      const target =
+        (!fromRoot && lookup(normalize(directory(path) + child))) ||
+        lookup(normalize(projectDir + child));
+      if (target && /\.kicad_sch$/i.test(target)) visit(target, depth + 1);
+      else warnings.push("Missing sheet " + file + " in " + doc.name);
+    }
+  }
+  // Prefer the project board and root sheet, independent of ZIP/directory order.
+  const boardPath = lookup(root + ".kicad_pcb");
+  const sheetPath = lookup(root + ".kicad_sch");
+  if (project) {
+    visit(boardPath);
+    visit(sheetPath);
+  }
+  if (projects.length < 2) {
+    paths.sort(
+      (a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b),
+    );
+    for (const path of paths) visit(path);
+  } else if (!docs.length && !warnings.length) {
+    throw Error(
+      "No board or schematic matches " +
+        leaf(project) +
+        ". Choose the project folder directly.",
+    );
   }
   if (!docs.length)
-    throw Error(
-      "Choose a .kicad_pcb, .kicad_sch or a ZIP containing these files.",
-    );
+    throw Error(warnings[0] || "No readable board or schematic found.");
   const boards = docs.filter((d) => !d.schematic);
-  for (let d of docs.filter((d) => d.schematic)) {
-    const b =
-      boards.length === 1
-        ? boards[0]
-        : boards.find((b) => b.name.replace(/pcb$/i, "sch") === d.name);
-    if (b) linkNets(d, b);
+  const sheets = docs.filter((d) => d.schematic);
+  const childNames = new Set(
+    sheets.flatMap((d) => d.children.map((c) => leaf(c.replaceAll("\\", "/")))),
+  );
+  const mainBoard = boards.find((b) => b.path === boardPath) || boards[0];
+  const mainSheet =
+    sheets.find((s) => s.path === sheetPath) ||
+    sheets.find((s) => mainBoard && stem(s.path) === stem(mainBoard.path)) ||
+    sheets.find((s) => !childNames.has(s.name)) ||
+    sheets[0];
+  for (const b of boards) {
+    b.pair =
+      sheets.find((s) => stem(s.path) === stem(b.path))?.path ||
+      mainSheet?.path;
   }
-  return docs;
+  for (const s of sheets) {
+    const b = boards.find((b) => stem(s.path) === stem(b.path)) || mainBoard;
+    if (b) {
+      s.pair = b.path;
+      linkNets(s, b);
+    }
+  }
+  const main = mainBoard || mainSheet;
+  return {
+    docs: [main, ...docs.filter((d) => d !== main)],
+    warnings,
+    project: label,
+  };
+}
+export function loadFiles(files) {
+  return openProject(projectEntries(files)).docs;
 }

@@ -1113,3 +1113,71 @@ button.hint {
     height: 26px;
   }
 }
+.import-option {
+  border: 1px solid #404750;
+  background: #262b32;
+  color: #f1f5f7;
+  width: 100%;
+  padding: 14px 16px;
+  margin: 10px 0;
+  gap: 14px;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-option:hover,
+.import-option:focus-visible {
+  border-color: var(--mint);
+  background: #253932;
+}
+.import-option svg {
+  width: 23px;
+  height: 23px;
+  color: var(--mint);
+}
+.import-option small {
+  display: block;
+  margin-top: 4px;
+  color: #b1bac5;
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.importer .privacy {
+  font-size: 0.84rem;
+  margin: 18px 0 0;
+}
+.files .project-summary {
+  font-size: 0.8rem;
+  margin: 4px 9px 9px;
+}
+.files button span {
+  max-width: 255px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.files h4 {
+  overflow-wrap: anywhere;
+}
+.warnings {
+  max-height: 120px;
+  overflow: auto;
+}
+.warnings p,
+.importer .warning {
+  color: #ffd598;
+  overflow-wrap: anywhere;
+}
+.warnings p {
+  margin: 6px 9px;
+  font-size: 0.8rem;
+}
+@media (max-width: 480px) {
+  .files button span {
+    max-width: 55vw;
+  }
+  .files {
+    max-width: 93vw;
+  }
+}
