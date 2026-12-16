@@ -10,7 +10,7 @@ A read-only KiCad viewer that runs in your browser. Open a project to explore it
 2. Try the demo project, paste a link to a design, or choose **Open from this computer**.
 3. For your own project, pick the folder containing the `.kicad_pro`, `.kicad_pcb` and `.kicad_sch` files. You can also drop the folder or a ZIP onto the viewer.
 
-To use KiViewer offline, open [index.html on the `gh-pages` branch](https://github.com/SainsburyWellcomeCentre/KiViewer/blob/gh-pages/index.html), download the raw file and double-click the saved copy. That one file contains the complete viewer, so you can copy it to another computer.
+To use KiViewer offline, [download KiViewer.html](https://github.com/SainsburyWellcomeCentre/KiViewer/releases/latest/download/KiViewer.html) from the [latest release](https://github.com/SainsburyWellcomeCentre/KiViewer/releases/latest) and double-click the saved copy. That one file contains the complete viewer, so you can copy it to another computer.
 
 ## Explore a project
 
@@ -96,7 +96,7 @@ Paste this HTML into your page. Visitors start with a prompt to open a design or
 
 **Starting with your own design.** Add its link to the `src` address, as described in [Open a design from a URL](#open-a-design-from-a-url).
 
-**Hosting your own copy.** Download `index.html` as described in [Get started](#get-started), or [build it](#develop). Publish it on a static HTTPS host and use its address as the iframe `src`. For example, copy it to `/KiViewer/index.html` on your website and use `src="/KiViewer/index.html"`.
+**Hosting your own copy.** Download `KiViewer.html` as described in [Get started](#get-started), or [build it](#develop). Publish it on a static HTTPS host and use its address as the iframe `src`. For example, save it as `/KiViewer/index.html` on your website and use `src="/KiViewer/index.html"`.
 
 **If the frame is blank**, open its URL directly to check access and asset paths. If the browser console reports a framing policy error, check that the parent page's [`frame-src`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-src) allows the viewer and that the viewer host's [`frame-ancestors`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors) and [`X-Frame-Options`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options) allow the parent site.
 
@@ -129,7 +129,16 @@ KiViewer is built with React, Canvas 2D and Three.js. Use Node 22 LTS and npm.
 
 For the last one, pass the folder with `npm run test:project -- "path/to/project-folder"`. To set a default, use the `KICAD_TEST_PROJECT` variable or save the path in the ignored `.sites-runtime/test-project.txt`.
 
-Every push to `main` tests, builds and publishes the live viewer through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand.
+Every push to `main` tests, builds and publishes the live viewer through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand. Pull requests and other branches run the unit tests.
+
+To publish a release, update the version and push an annotated tag. The tag message becomes the release notes, and the standalone viewer is attached as `KiViewer.html`.
+
+```sh
+npm version 1.2.3 --no-git-tag-version
+git commit -am "Release v1.2.3"
+git tag -a v1.2.3
+git push origin main v1.2.3
+```
 
 ## Licence
 

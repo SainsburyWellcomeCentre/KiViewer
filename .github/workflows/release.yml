@@ -1,0 +1,43 @@
+name: Release
+
+# Push an annotated tag such as v1.2.3. Its message becomes the release notes.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check that the tag matches package.json
+        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run build
+      - name: Publish the standalone viewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The checkout holds only the tagged commit, not the tag's message.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag --list "$TAG" --format='%(contents)' > notes.md
+          cp dist/index.html KiViewer.html
+          options=()
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" KiViewer.html --verify-tag \
+            --title "KiViewer $TAG" --notes-file notes.md "${options[@]}"
