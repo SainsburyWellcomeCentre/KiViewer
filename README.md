@@ -2,6 +2,8 @@
 
 A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js.
 
+**[Live Viewer](https://sainsburywellcomecentre.github.io/KiViewer/)**
+
 ## Open the viewer
 
 Double-click **index.html** in the top-level folder. It contains the complete viewer and works offline in a modern browser. You can copy just that file to another computer. Choose **Open project** to load a KiCad folder, ZIP, board or schematic. The 3D view needs WebGL 2.
@@ -73,3 +75,9 @@ The included sample is for UI exploration only. Its routing and pin diagram are 
 Component matching uses reference designators. Net matching uses labels, power symbols, junctions, pins and wire endpoints. When both files include symbol IDs, mismatched IDs prevent linking by reference alone. Ambiguous hierarchical names may remain separate. 3D bodies are estimated from footprint geometry, with no STEP or VRML model loading. Check manufacturing, assembly and clearance decisions in KiCad.
 
 There is no project storage, cloud link sharing, commenting or Gerber review service.
+
+## Contact
+
+- **Author:** Sainsbury Wellcome Centre FabLabs
+- **Email:** [swc.fablabs@ucl.ac.uk](mailto:swc.fablabs@ucl.ac.uk)
+- **Website:** [FabLabs Documentation](https://www.sainsburywellcomecentre.org/content/fablab)
