@@ -23,6 +23,8 @@ npm run build
 
 Edit the source in `src/`. The `src/index.html` template runs through Vite with `npm run dev`. Run `npm run build` to refresh the standalone copies at `index.html` and `dist/index.html`. With Chrome installed, `npm run test:offline` rebuilds and tests both files with networking disabled.
 
+Every push to `main` runs the unit tests, builds the viewer and publishes it to the [live viewer](https://sainsburywellcomecentre.github.io/KiViewer/) through [GitHub Actions](.github/workflows/pages.yml). The `gh-pages` branch is overwritten each time, so do not edit it by hand.
+
 To exercise a local KiCad project in Chrome, run `npm run test:project -- "path/to/project-folder"` after building. The test checks wire selection on each sheet and follows matching nets to the PCB and back. Set `KICAD_TEST_PROJECT` or save the folder path in the ignored `.sites-runtime/test-project.txt` to use it by default.
 
 ## Open a design from a URL
