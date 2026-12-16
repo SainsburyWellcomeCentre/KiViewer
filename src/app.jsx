@@ -44,8 +44,15 @@ import { Icon, Sidebar, Inspector, Finder, Bom } from "./panels";
 import { Plan, initial, units } from "./Plan";
 document.querySelector('link[rel="icon"]').href = logo;
 const Three = lazy(() => import("./Three"));
-const demo = sample(),
-  examples = [demo, diagram(demo)];
+// The demo is only built when someone asks for it.
+let examples;
+function loadExamples() {
+  if (!examples) {
+    const demo = sample();
+    examples = [demo, diagram(demo)];
+  }
+  return examples;
+}
 const links = linkedUrls(window.location.search);
 const tabs = [
   ["Schematic", Workflow],
@@ -66,17 +73,16 @@ const shortcuts = [
   ["Clear selection", "Esc"],
 ];
 function App() {
-  const [docs, setDocs] = useState(examples),
-    [board, setBoard] = useState(demo),
-    [sch, setSch] = useState(examples[1]),
+  const [docs, setDocs] = useState([]),
+    [board, setBoard] = useState(null),
+    [sch, setSch] = useState(null),
     [view, setView] = useState("PCB");
   const [sidebar, setSide] = useState(window.innerWidth > 900),
     [tab, setTab] = useState("Layers"),
-    [menu, open] = useState(""),
-    [busy, setBusy] = useState(false),
-    [linking, setLinking] = useState(links.length > 0),
+    [opened, open] = useState(""),
+    [busy, setBusy] = useState(links.length > 0),
     [error, alert] = useState("");
-  const [hidden, setHidden] = useState(defaultSet(demo)),
+  const [hidden, setHidden] = useState(new Set()),
     [grid, setGrid] = useState(true),
     [flip, setFlip] = useState(false),
     [full, setFull] = useState(false);
@@ -108,6 +114,8 @@ function App() {
     picker = useRef(),
     loader = useRef();
   const doc = view === "Schematic" ? sch : board || sch,
+    // With no design to show, ask for one until something is opened.
+    menu = opened || (doc || busy ? "" : "start"),
     mode3 = view === "3D",
     bom = view === "BOM",
     layout = view === "PCB";
@@ -263,10 +271,15 @@ function App() {
     loader.current?.terminate();
     loader.current = null;
     setBusy(false);
-    setLinking(false);
     setProjects([]);
   }
+  function showDemo() {
+    alert("");
+    const all = loadExamples();
+    switchDoc(all[0], all);
+  }
   function closeMenu() {
+    if (menu === "start") return;
     if (menu === "choose") cancelImport();
     open("");
     alert("");
@@ -276,7 +289,6 @@ function App() {
     open("");
     alert("");
     setBusy(true);
-    setLinking(linked);
     const worker = new ImportWorker();
     loader.current = worker;
     const end = (err) => {
@@ -284,7 +296,7 @@ function App() {
       cancelImport();
       if (err) {
         alert(err);
-        open("import");
+        open(linked ? "" : "import");
       }
     };
     worker.onmessage = ({ data }) => {
@@ -353,7 +365,7 @@ function App() {
         if (!document.fullscreenElement) setFull(false);
         return;
       }
-      if (menu || bom) return;
+      if (menu || bom || !doc) return;
       if (k === "/") {
         e.preventDefault();
         inputRef.current?.focus();
@@ -382,7 +394,7 @@ function App() {
       className={
         "app " +
         (full ? "full " : "") +
-        (linking ? "pending " : "") +
+        (doc ? "" : "empty ") +
         (sidebar ? "panel" : "")
       }
       onDragOver={(e) => {
@@ -408,15 +420,17 @@ function App() {
             <span>KiViewer</span>
           </div>
           <div className="divider" />
-          <button
-            className="project"
-            onClick={() => open("project")}
-            title="Project files"
-          >
-            <span>{doc.name.replace(/\.kicad_(pcb|sch)$/i, "")}</span>
-            {docs === examples && <small>Demo</small>}
-            <ChevronDown />
-          </button>
+          {doc && (
+            <button
+              className="project"
+              onClick={() => open("project")}
+              title="Project files"
+            >
+              <span>{doc.name.replace(/\.kicad_(pcb|sch)$/i, "")}</span>
+              {docs === examples && <small>Demo</small>}
+              <ChevronDown />
+            </button>
+          )}
           {menu === "project" && (
             <div className="menu files">
               <h4>{projectName || "Project files"}</h4>
@@ -446,7 +460,7 @@ function App() {
                 </button>
               ))}
               {docs !== examples && (
-                <button onClick={() => switchDoc(demo, examples)}>
+                <button onClick={showDemo}>
                   <RefreshCcw />
                   Load demo project
                 </button>
@@ -519,12 +533,13 @@ function App() {
         />
       </header>
       <main>
-        {linking && (
-          <div className="linking" role="status">
-            Loading design…
-          </div>
-        )}
-        {bom ? (
+        {!doc ? (
+          busy && (
+            <div className="loading" role="status">
+              Loading design…
+            </div>
+          )
+        ) : bom ? (
           <Bom
             {...{ selection, select, go, can }}
             doc={board || { ...doc, parts: docs.flatMap((d) => d.parts) }}
@@ -679,60 +694,114 @@ function App() {
           </>
         )}
       </main>
-      <footer>
-        <span className="ready">
-          <i />
-          {busy ? "Reading project…" : "Ready"}
-        </span>
-        <div className="divider" />
-        <span>
-          <SquareDashed />
-          {+units(doc.box.w, unit)} × {+units(doc.box.h, unit)} {unit}
-        </span>
-        {!doc.schematic && (
+      {doc && (
+        <footer>
+          <span className="ready">
+            <i />
+            {busy ? "Reading project…" : "Ready"}
+          </span>
+          <div className="divider" />
           <span>
-            <Layers />
-            {doc.copper.length} layers
+            <SquareDashed />
+            {+units(doc.box.w, unit)} × {+units(doc.box.h, unit)} {unit}
           </span>
-        )}
-        <span>
-          <Microchip />
-          {doc.parts.length} components
-        </span>
-        <span>
-          <Waypoints />
-          {doc.nets.length} nets
-        </span>
-        <div className="grow" />
-        {!mode3 && !bom && (
-          <span className="coords" ref={coords}>
-            X 0.00 Y 0.00
+          {!doc.schematic && (
+            <span>
+              <Layers />
+              {doc.copper.length} layers
+            </span>
+          )}
+          <span>
+            <Microchip />
+            {doc.parts.length} components
           </span>
-        )}
-        <button title="Change units" onClick={() => open("unit")}>
-          {unit}
-          <ChevronDown />
-        </button>
-        {menu === "unit" && (
-          <div className="menu units">
-            {["mm", "mil"].map((u) => (
-              <button
-                key={u}
-                onClick={() => {
-                  setUnit(u);
-                  open("");
-                  if (coords.current)
-                    coords.current.textContent = "X  0.00     Y  0.00";
-                }}
-              >
-                {u}
-                {unit === u && <Check />}
-              </button>
-            ))}
-          </div>
-        )}
-      </footer>
+          <span>
+            <Waypoints />
+            {doc.nets.length} nets
+          </span>
+          <div className="grow" />
+          {!mode3 && !bom && (
+            <span className="coords" ref={coords}>
+              X 0.00 Y 0.00
+            </span>
+          )}
+          <button title="Change units" onClick={() => open("unit")}>
+            {unit}
+            <ChevronDown />
+          </button>
+          {menu === "unit" && (
+            <div className="menu units">
+              {["mm", "mil"].map((u) => (
+                <button
+                  key={u}
+                  onClick={() => {
+                    setUnit(u);
+                    open("");
+                    if (coords.current)
+                      coords.current.textContent = "X  0.00     Y  0.00";
+                  }}
+                >
+                  {u}
+                  {unit === u && <Check />}
+                </button>
+              ))}
+            </div>
+          )}
+        </footer>
+      )}
       {menu && <div className="shade" onClick={closeMenu} />}
+      {menu === "start" && (
+        <div
+          role="dialog"
+          aria-label="Open a design"
+          className="dialog menu importer"
+        >
+          <h2>Open a design from a URL</h2>
+          {error ? (
+            <p className="warning" role="alert">
+              {error}
+            </p>
+          ) : (
+            <p>
+              Paste a link to a .kicad_pro, .kicad_pcb, .kicad_sch or .zip file.
+              GitHub file pages work too.
+            </p>
+          )}
+          {/* Submitting reloads the viewer with ?url=, so the address can be shared. */}
+          <form className="link-form">
+            <input
+              type="url"
+              name="url"
+              required
+              aria-label="Design URL"
+              placeholder="https://github.com/…/board.kicad_pro"
+              defaultValue={links[0]}
+            />
+            <button className="primary">Open</button>
+          </form>
+          <p className="or">or</p>
+          <button className="import-option" onClick={showDemo}>
+            <CircuitBoard />
+            <span>
+              Try demo project
+              <small>Explore the viewer with a sample board</small>
+            </span>
+          </button>
+          <button
+            className="import-option"
+            onClick={() => {
+              alert("");
+              open("import");
+            }}
+          >
+            <FolderOpen />
+            <span>
+              Open from this computer
+              <small>Choose a project folder, ZIP or files</small>
+            </span>
+          </button>
+        </div>
+      )}
       {(menu === "import" || menu === "choose") && (
         <div
           role="dialog"

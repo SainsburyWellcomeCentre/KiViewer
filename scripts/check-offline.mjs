@@ -16,6 +16,10 @@ try {
     if (m.type() === "error") console.error(m.text().slice(0, 220));
   });
   await page.goto(pathToFileURL("dist/index.html").href);
+  const demo = page.getByRole("button", { name: /Try demo project/ });
+  await demo.waitFor();
+  assert.equal(await page.locator("canvas").count(), 0);
+  await demo.click();
   await page.locator('canvas[aria-label="PCB canvas"]').waitFor();
   assert.ok(await page.locator("img").evaluate((el) => el.naturalWidth > 0));
   console.log("dist/index.html opened offline");

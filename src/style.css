@@ -549,19 +549,11 @@ footer button {
   inset: 0;
   z-index: 10;
 }
-/* Cover the demo until the design from the page address is ready. */
-.linking {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  display: grid;
-  place-items: center;
-  background: #101216;
+.loading {
+  margin: auto;
   color: #aab2bd;
 }
-.pending nav,
-.pending .project,
-.pending footer {
+.empty nav {
   visibility: hidden;
 }
 .files {
@@ -1158,6 +1150,32 @@ button.hint {
   font-size: 0.8rem;
   font-weight: 400;
   line-height: 1.4;
+}
+.link-form {
+  display: flex;
+  gap: 8px;
+}
+.link-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #404750;
+  border-radius: 7px;
+  background: #16191e;
+  color: #f1f5f7;
+  font: inherit;
+}
+.link-form .primary {
+  height: auto;
+}
+.link-form input:focus-visible {
+  outline: 0;
+  border-color: var(--mint);
+}
+.importer .or {
+  margin: 14px 0;
+  text-align: center;
+  color: #b1bac5;
 }
 .importer .privacy {
   font-size: 0.84rem;

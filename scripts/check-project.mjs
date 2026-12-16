@@ -37,9 +37,7 @@ try {
   page.setDefaultTimeout(5500);
   await page.goto(pathToFileURL("dist/index.html").href);
   await page.locator("input[webkitdirectory]").setInputFiles(resolve(project));
-  await page
-    .locator(".project small")
-    .waitFor({ state: "detached", timeout: 20000 });
+  await page.locator(".project").waitFor({ timeout: 20000 });
   for (const sheet of sheets) {
     const wires = sheet.items.filter((i) => i.layer === "Wires" && !i.fill);
     const marks = sheet.items.filter((i) => i.noConnect);

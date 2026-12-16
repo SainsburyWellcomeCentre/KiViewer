@@ -29,7 +29,7 @@ To exercise a local KiCad project in Chrome, run `npm run test:project -- "path/
 
 ## Open a design from a URL
 
-Add `?url=` and a link to your design to the viewer address:
+Paste a link into the prompt shown when the viewer starts, or add `?url=` and a link to your design to the viewer address:
 
 ```text
 https://sainsburywellcomecentre.github.io/KiViewer/?url=https://github.com/you/your-board/blob/main/hardware/board.kicad_pro
@@ -52,7 +52,7 @@ The browser downloads the design directly from its host. The size limits in [Ins
 
 ## Embed KiViewer on your website
 
-KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. To start with your own design, add its link to the iframe address as described in [Open a design from a URL](#open-a-design-from-a-url).
+KiViewer runs inside an iframe. Each visitor starts with a prompt to open a design from a URL or try the Orbit-F4 demo. They can also use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. To skip the prompt and start with your own design, add its link to the iframe address as described in [Open a design from a URL](#open-a-design-from-a-url).
 
 1. Download the standalone `index.html` as described in [Open the viewer](#open-the-viewer), or run `npm run build` and use `dist/index.html`.
 2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
