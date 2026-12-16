@@ -290,7 +290,10 @@ export function Sidebar({
               isSheets ? (
                 <button
                   key={i}
-                  className="result"
+                  className={
+                    selection?.block === p ? "result picked" : "result"
+                  }
+                  aria-current={selection?.block === p ? "true" : undefined}
                   onClick={() => onEnterSheet(p)}
                   title={p.file}
                 >

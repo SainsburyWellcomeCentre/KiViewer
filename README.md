@@ -57,7 +57,7 @@ A `.kicad_pro` file stores settings. The browser needs the containing folder or 
 
 Traceview supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project.
 
-- Double-click a sheet block in Select mode to enter the subsheet. **Parent sheet** restores the previous view. On sheets containing only sheet blocks, the **Sheets** tab also lists their names.
+- In Select mode, click a sheet block to highlight it and its row in the Sheets tab. Click empty space or press `Esc` to clear the highlight. Double-click the block to enter the subsheet. **Parent sheet** restores the previous view. On sheets containing only sheet blocks, the **Sheets** tab also lists their names.
 - Blue X marks identify intentionally unconnected pins. Toggle **No-connect flags** in Layers to hide them. A diagonal bus entry selects its individual wire.
 - In Schematic, click a wire or junction to highlight its net. Use **Connected sheets** to follow it through the design, or **PCB** to see the matching copper. Wires without a board match remain selectable on the schematic. At a crossing without a junction, click either side of the intersection to choose a wire.
 - Click a part or trace, or press `/` to search. Switch views to follow matching references and nets. The project menu lists other sheets.

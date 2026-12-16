@@ -101,6 +101,9 @@ test("sheet blocks resolve nested relative paths and respect visibility", () => 
     },
   ]);
   const [top, child] = folder;
+  assert.deepEqual(hit(top, 3, 4), { type: "sheet", block: top.blocks[0] });
+  assert.equal(hit(top, 3, 4, ["Sheets"]), null);
+  assert.equal(hit(top, 0, 0), null);
   assert.equal(sheetAt(top, [3, 4], new Set()).target, "io/page.kicad_sch");
   assert.equal(
     sheetAt(child, [5, 8], new Set()).target,

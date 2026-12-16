@@ -153,6 +153,10 @@ function App() {
   }
   function go(v, s = selection) {
     if (!can(v)) return;
+    if (s?.type === "sheet") {
+      select(null);
+      s = null;
+    }
     let dest = v === "Schematic" ? sch : board || sch;
     if (v === "Schematic" && s) {
       const match = [sch, ...docs].find(
@@ -193,7 +197,7 @@ function App() {
       return;
     }
     if (child === doc) return;
-    switchDoc(child, docs, [...trail, { doc, pose, hidden, tab }]);
+    switchDoc(child, docs, [...trail, { doc, pose, hidden, tab, block }]);
   }
   function parentSheet() {
     if (!parent) return;
@@ -202,6 +206,8 @@ function App() {
       setPose(previous.pose);
       setHidden(previous.hidden);
       setTab(previous.tab);
+      if (selection?.type !== "net")
+        select({ type: "sheet", block: previous.block });
     }
   }
   function switchDoc(d, all = docs, history = []) {
@@ -606,7 +612,7 @@ function App() {
                   </div>
                 </div>
               </div>
-              {selection && (
+              {selection && selection.type !== "sheet" && (
                 <Inspector
                   docs={docs}
                   switchDoc={switchDoc}
@@ -810,10 +816,11 @@ function App() {
           {menu === "help" && (
             <>
               <p>
-                Double-click a sheet block to open it. Use Parent sheet to
-                return. Scroll to zoom and drag to pan. Click a component, wire
-                or track to inspect it across views. Shift-click a layer to
-                isolate it. Drag in 3D to orbit the board.
+                Click a sheet block to highlight it. Double-click to open it.
+                Use Parent sheet to return. Scroll to zoom and drag to pan.
+                Click a component, wire or track to inspect it across views.
+                Shift-click a layer to isolate it. Drag in 3D to orbit the
+                board.
               </p>
               <p>
                 3D bodies are estimates from footprints. The demo illustrates

@@ -157,10 +157,10 @@ export function Plan({
     if (!a) {
       if (doc.schematic && tool === "select") {
         const item = pick(doc, pt, hidden, 5 / scale);
-        const block = sheetAt(doc, pt, hidden);
-        canvas.current.style.cursor = item || block ? "pointer" : "";
+        const block = item?.block;
+        canvas.current.style.cursor = item ? "pointer" : "";
         canvas.current.title = block
-          ? "Double-click to open " + block.file
+          ? "Click to highlight · Double-click to open " + block.file
           : "";
       }
       return;
@@ -209,7 +209,7 @@ export function Plan({
         }}
         onDoubleClick={(e) => {
           if (!doc.schematic || tool !== "select" || e.button !== 0) return;
-          const block = sheetAt(doc, world(position(e)), hidden);
+          const block = sheetAt(doc, world(position(e)), hidden, 2 / scale);
           if (block) onEnterSheet(block);
         }}
         onPointerMove={move}

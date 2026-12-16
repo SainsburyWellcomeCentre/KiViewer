@@ -91,9 +91,42 @@ try {
     for (const block of sheet.blocks) {
       const target = sheets.find((d) => d.path === block.target);
       if (!target) continue;
-      await page.mouse.dblclick(
-        ...screen([block.x + block.w / 2, block.y + block.h / 2]),
+      const center = screen([block.x + block.w / 2, block.y + block.h / 2]);
+      const highlighted = () =>
+        canvas.evaluate(
+          (c, [x, y]) => {
+            const r = c.getBoundingClientRect();
+            const data = c
+              .getContext("2d")
+              .getImageData(
+                Math.round(x - r.left) - 2,
+                Math.round(y - r.top) - 2,
+                5,
+                5,
+              ).data;
+            for (let i = 0; i < data.length; i += 4)
+              if (
+                Math.abs(data[i] - 102) < 4 &&
+                Math.abs(data[i + 1] - 228) < 4 &&
+                Math.abs(data[i + 2] - 188) < 4
+              )
+                return true;
+            return false;
+          },
+          screen([block.x + block.w / 2, block.y]),
+        );
+      await page.mouse.click(...center);
+      assert.ok(
+        await highlighted(),
+        "Missing sheet highlight for " + block.file,
       );
+      assert.equal(await page.locator(".inspector").count(), 0);
+      await page.keyboard.press("Escape");
+      assert.ok(
+        !(await highlighted()),
+        "Escape should clear the sheet highlight",
+      );
+      await page.mouse.dblclick(...center);
       const parent = page.getByRole("button", {
         name: "Parent sheet",
         exact: true,
@@ -107,6 +140,15 @@ try {
       assert.equal(
         await page.locator("button.project").innerText(),
         sheet.name.replace(/\.kicad_sch$/i, ""),
+      );
+      assert.ok(
+        await highlighted(),
+        "Missing highlight on return to " + sheet.name,
+      );
+      await page.mouse.click(x + 24, y + height / 2);
+      assert.ok(
+        !(await highlighted()),
+        "Blank space should clear the sheet highlight",
       );
       sheetVisits++;
     }

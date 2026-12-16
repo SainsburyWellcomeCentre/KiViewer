@@ -81,6 +81,14 @@ export function paint(
   const matrix = ctx.getTransform();
   const pixel =
     (globalThis.devicePixelRatio || 1) / Math.hypot(matrix.a, matrix.b);
+  const block =
+    selection?.type === "sheet" && !hidden.has("Sheets")
+      ? selection.block
+      : null;
+  if (block) {
+    ctx.fillStyle = "rgba(102, 228, 188, 0.17)";
+    ctx.fillRect(block.x, block.y, block.w, block.h);
+  }
   let sel = selection?.key,
     field = selection?.type;
   for (let pass = 0; pass < (sel ? 2 : 1); pass++) {
@@ -188,6 +196,11 @@ export function paint(
     }
   }
   ctx.globalAlpha = 1;
+  if (block) {
+    ctx.strokeStyle = "#66e4bc";
+    ctx.lineWidth = Math.max(2.5 * pixel, 0.45);
+    ctx.strokeRect(block.x, block.y, block.w, block.h);
+  }
   if (selection?.type === "ref" && !physical)
     for (const part of doc.parts.filter((p) => p.ref === sel)) {
       let { x, y, w, h } = part;
@@ -196,10 +209,14 @@ export function paint(
       ctx.strokeRect(x - w / 2 - 0.62, y - h / 2 - 0.62, w + 1.24, h + 1.24);
     }
 }
-export function sheetAt(doc, [x, y], hidden) {
+export function sheetAt(doc, [x, y], hidden, margin = 0) {
   if (!doc.schematic || hidden.has("Sheets")) return;
   return doc.blocks?.find(
-    (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
+    (b) =>
+      x >= b.x - margin &&
+      x <= b.x + b.w + margin &&
+      y >= b.y - margin &&
+      y <= b.y + b.h + margin,
   );
 }
 export function pick(doc, q, hidden, tol) {
@@ -264,6 +281,8 @@ export function pick(doc, q, hidden, tol) {
     )
     .sort((a, b) => a.w * a.h - b.w * b.h)[0];
   if (part) return { type: "ref", key: part.ref };
+  const block = sheetAt(doc, q, hidden, 0.4 * tol);
+  if (block && !hit) return { type: "sheet", block };
   if (trace && traceGap <= near) return trace;
   return hit || null;
 }
