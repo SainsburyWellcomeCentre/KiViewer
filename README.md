@@ -1,4 +1,4 @@
-# Traceview
+# KiViewer
 
 A read-only, browser-local KiCad viewer built with React, Canvas 2D and Three.js.
 
@@ -25,9 +25,9 @@ Edit the source in `src/`. The `src/index.html` template runs through Vite with 
 
 To exercise a local KiCad project in Chrome, run `npm run test:project -- "path/to/project-folder"` after building. The test checks wire selection on each sheet and follows matching nets to the PCB and back. Set `KICAD_TEST_PROJECT` or save the folder path in the ignored `.sites-runtime/test-project.txt` to use it by default.
 
-## Embed Traceview on your website
+## Embed KiViewer on your website
 
-Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
+KiViewer runs inside an iframe. Each visitor starts with the Orbit-F4 demo and can use **Open project** or drag a KiCad project into the frame. Files stay in that visitor's browser. The viewer does not currently load a specific design from a URL.
 
 1. Use the standalone `index.html` at the repository root or run `npm run build` after editing the source.
 2. Publish that file on a static HTTPS host your visitors can access, such as `https://viewer.example.com/`. The existing private deployment requires sign-in, so use your own host for a public embed.
@@ -43,7 +43,7 @@ Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and 
 ></iframe>
 ```
 
-**Hosting under a subdirectory.** Copy `index.html` to `/traceview/index.html` on your website and use `src="/traceview/index.html"` in the iframe.
+**Hosting under a subdirectory.** Copy `index.html` to `/KiViewer/index.html` on your website and use `src="/KiViewer/index.html"` in the iframe.
 
 **Testing locally.** Run `npm run dev` and use the local URL printed by Vite as the iframe source on a local HTTP test page. Open the page and check that you can switch from PCB to Schematic and open a file.
 
@@ -57,7 +57,7 @@ Traceview runs inside an iframe. Each visitor starts with the Orbit-F4 demo and 
 
 A `.kicad_pro` file stores settings. The browser needs the containing folder or ZIP to read the design files alongside it. Folders without a project file also work. If your browser lacks a folder picker, use a ZIP.
 
-Traceview supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project.
+KiViewer supports modern KiCad 6+ designs. Folder import skips unrelated files and KiCad backup folders. The input limit is 100 MB of selected design files or ZIPs, with up to 60 MB of project data after extraction. Parsing happens in a browser worker. Reloading the tab clears the project.
 
 - In Select mode, click a sheet block to highlight it and its row in the Sheets tab. Click empty space or press `Esc` to clear the highlight. Double-click the block to enter the subsheet. **Parent sheet** restores the previous view. On sheets containing only sheet blocks, the **Sheets** tab also lists their names.
 - Blue X marks identify intentionally unconnected pins. Toggle **No-connect flags** in Layers to hide them. A diagonal bus entry selects its individual wire.
